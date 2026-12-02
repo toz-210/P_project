@@ -3,7 +3,7 @@ Records LLM calls and skip/defer decisions in llm_calls.jsonl, one JSON object
 per line, in the format of project_docs/log_format.md.
 
 A call whose generated seed was saved is kept pending until its result is
-known: AFL imports the seed (`sync:agent,src:<id>` in the master queue) ->
+known: the fuzzer (AFL++) imports the seed (`sync:agent,src:<id>` in the master queue) ->
 solved, or the result timeout passes -> unsolved. Failed calls are written at
 once with result "error". Every line is flushed as soon as it is written.
 """
@@ -14,6 +14,8 @@ import os
 import threading
 import time
 from typing import Optional
+
+import afl_stats
 
 FIELDS = ("ts", "elapsed_sec", "run_id", "roadblock", "decision", "reason", "model",
           "input_tokens", "output_tokens", "prompt_lines", "latency_sec", "wait_sec",
@@ -50,14 +52,9 @@ def _start_time() -> float:
     """
     global _fuzzer_start_time
     if _fuzzer_start_time is None and _fuzzer_stats:
-        try:
-            with open(_fuzzer_stats, "r") as f:
-                for line in f:
-                    if line.startswith("start_time"):
-                        _fuzzer_start_time = float(line.split(":", 1)[1].strip())
-                        break
-        except (OSError, ValueError):
-            pass
+        started = afl_stats.start_time(afl_stats.read_fuzzer_stats(_fuzzer_stats))
+        if started is not None:
+            _fuzzer_start_time = float(started)
     return _fuzzer_start_time if _fuzzer_start_time is not None else _agent_start_time
 
 

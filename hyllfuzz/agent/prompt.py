@@ -205,7 +205,7 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             llm_log.write_record(record)
             res_list.append(False)
             continue
-        # the seed is saved as id:<seed_id>; AFL names its import sync:agent,src:<seed_id>
+        # the seed is saved as id:<seed_id>; the fuzzer names its import sync:agent,src:<seed_id>
         seed_id = globals.current_agent_input_id
         save_input_to_agent_queue(answer, solving_target)
         llm_log.add_pending(seed_id, record, meta["end_time"])

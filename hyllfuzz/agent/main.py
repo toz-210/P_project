@@ -2,6 +2,7 @@
 The main driver for the fuzzer agent.
 """
 
+import afl_stats
 import argparse
 import atexit
 import threading
@@ -68,16 +69,12 @@ class Agent:
         self.last_solving_time = time.time()
 
     def if_fuzzer_stuck(self, cur_time) -> bool:
-        # check whether the fuzzer gets stuck
-        with open(self.fuzzer_stats, "r") as f:
-            lines = f.readlines()
-            for line in lines:
-                if line.startswith("last_path"):
-                    last_path_time = int(line.split(":")[1].strip())
-                    if cur_time - last_path_time > globals.STUCK_THRESHOLD:
-                        return True
-                    break
-        return False
+        # check whether the fuzzer gets stuck: no new queue entry for
+        # STUCK_THRESHOLD seconds (`last_find` in AFL++, `last_path` in AFL 2.57b)
+        last_find = afl_stats.last_find_time(afl_stats.read_fuzzer_stats(self.fuzzer_stats))
+        if last_find is None:
+            return False
+        return cur_time - last_find > globals.STUCK_THRESHOLD
 
     def solve_coverage_plateau(self):
         cond_solver = task.Cond_Solver(self.analyzer, self.source_code_dir,
@@ -164,6 +161,8 @@ if __name__ == "__main__":
                         help="Output directory for the agent")
     parser.add_argument('--analyzer', required=True,
                         help="Path to the analyzer")
+    parser.add_argument('--run_id', required=False, default=None,
+                        help="run_id written to llm_calls.jsonl (default: name of the output dir)")
     parser.add_argument('--llm_io_dir', required=False, default=None,
                         help="If set, save the full prompt and response of every LLM call into this directory")
     args = parser.parse_args()
@@ -178,7 +177,8 @@ if __name__ == "__main__":
 
     # one line per LLM call in <agent_out_dir>/llm_calls.jsonl (project_docs/log_format.md)
     llm_log.init(os.path.join(args.agent_out_dir, "llm_calls.jsonl"),
-                 run_id=os.path.basename(os.path.dirname(os.path.abspath(args.agent_out_dir))),
+                 run_id=args.run_id or os.path.basename(
+                     os.path.dirname(os.path.abspath(args.agent_out_dir))),
                  source_code_dir=args.source_code_dir, fuzzer_stats=args.fuzzer_stats)
     # calls still waiting for AFL's verdict when the agent ends are recorded as unsolved
     atexit.register(llm_log.flush_pending)

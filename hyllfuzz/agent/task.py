@@ -2,6 +2,7 @@
 Task to process a single input, including slicing, prompting, and generating new inputs.
 """
 import os
+import afl_stats
 import globals
 import llm_log
 import prompt
@@ -85,10 +86,10 @@ class Cond_Tracker:
             logging.debug("Analyzing seed %s" % seed_path)
 
             # Step 0: check whether the seed is from the agent
-            # check whether the name contains "sync:agent"
-            if "sync:agent" in seed_path:
-                # get the src id: id:000136,sync:agent,src:000013
-                src_id = seed_path.split(",")[2].split(":")[1]
+            # check whether the name contains "sync:agent":
+            # id:000136,sync:agent,src:000013 (AFL++ may append ",+cov")
+            src_id = afl_stats.sync_source(os.path.basename(seed_path), "agent")
+            if src_id is not None:
                 # the LLM call that produced this seed is solved (import within the result timeout)
                 try:
                     imported_at = os.path.getmtime(seed_path)

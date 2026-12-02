@@ -29,3 +29,6 @@ project_docs/sessions/
 
 # Example logs for the evaluation scripts are part of the interface
 !eval/fixtures/**/llm_calls.jsonl
+
+# AFL++ source cloned by hyllfuzz/aflpp/build.sh
+hyllfuzz/aflpp/AFLplusplus/
