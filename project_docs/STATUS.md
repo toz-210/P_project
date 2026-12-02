@@ -6,26 +6,26 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-03, Claude Code (toz-210) — 방법 1 구현(정우 승인 대기)
+마지막 갱신: 2026-12-03, Claude Code (toz-210) — 방법 1 머지, 방법 4 재정의와 측정 도구
 
 ## 한 줄 요약
 
-HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업, 방법 2(최소 문맥에서 확장, 5회 상한), 방법 3(입력과 무관한 분기 미루기)까지 끝났고, 방법 1(사전 단계)은 구현 후 정우 승인 대기입니다. 다음은 방법 4와 Linux 실제 실행입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업, 방법 2(최소 문맥에서 확장, 5회 상한), 방법 3(입력과 무관한 분기 미루기)까지 끝났고, 방법 1(사전 단계)도 머지했습니다. 방법 4는 "근처에서 이어질 검사까지 한 번에 넘기기"로 다시 정의하고 측정 도구를 만들었습니다. 다음은 Linux 실제 실행(측정 포함)과 방법 4 구현입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
 
 담당은 둘로 나눕니다(2026-12-02 확정, 2026-12-03 정우 합의. 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
 ## 지금 하고 있는 일
 
-- **A: 방법 1 구현 완료, PR은 정우 승인 대기**(`decision: "dict"` 추가가 인터페이스 변경). `agent/dict_stage.py`, 효과 상한 측정 도구 `agent/tools/dict_upper_bound.py`, 테스트 15개 추가(전체 69개 통과)
-- 방법 1·2·3 모두 실제 퍼저로는 아직 안 돌려 봄
+- **A: 방법 1·2·3 main에 머지됨**(PR #14, #15, #16). 실제 퍼저로는 아직 안 돌려 봄
+- **A: 방법 4 재정의**(`design_lookahead.md`): 줄줄이 막힌 검사를 한 번에 넘기기. 측정 도구 `tools/roadblock_neighbors.py` 구현. 기준선 측정에서 줄줄이 막힘 호출이 10% 이상이면 구현
 
 ## 다음 할 일
 
 중간 평가(12/7) 전:
 
 2. A: 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함), `scripts/run_one.sh` 전달
-3. A: 방법 1 PR 머지(정우 승인 후), 방법 4 설계(프롬프트 문구 변경 허락, 로그·호출 수 정의 합의 필요)
-4. A: Linux에서 퍼저 전체 실행 1회(`SAVE_LLM_IO=1 run_one.sh hyllfuzz`, `smart --methods m1,m2,m3`), 실제 한도 초과 출력 형식, 방법 2의 레벨별 해결률, 방법 3의 `defer` 수와 판별 시간, 방법 1의 효과 상한(`dict_upper_bound.py`) 확인 (장비 확보 시, 12/5)
+3. A: 방법 4 구현(분기 본문을 잘라 slice에 붙이기, 켜졌을 때만 프롬프트 한 문장). 측정 결과로 범위 확정
+4. A: Linux에서 퍼저 전체 실행 1회(`SAVE_LLM_IO=1 run_one.sh hyllfuzz`, `smart --methods m1,m2,m3`), 실제 한도 초과 출력 형식, 방법 2의 레벨별 해결률, 방법 3의 `defer` 수와 판별 시간, 방법 1의 효과 상한(`dict_upper_bound.py`), 방법 4의 줄줄이 막힘 비율(`roadblock_neighbors.py`) 확인 (장비 확보 시, 12/5)
 5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
 6. A, B: PPT 완성, 발표 연습 (12/6)
 
@@ -33,7 +33,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 7. A: `new_edges`를 실제로 채우기(현재 구현은 항상 `0`). 인터페이스 의미는 그대로라 형식 변경은 아님
 8. B: B1 로그 검증, B2 비용 계산 (12/8), B4 커버리지 측정, B5 실험 실행기 (12/9), B6 통계와 그래프 (12/10)
-9. `evaluation_metrics.md` 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치를 원문과 대조
+9. `evaluation_metrics.md` 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치와, 방법 4의 근거로 쓰는 Driller(compartment) 설명을 원문과 대조
 10. A: 방법 1(slice 상수 사전 단계) 설계
 11. A: Linux에서 `scripts/run_one.sh`로 jq를 짧게 실제 실행(`afl`, `hyllfuzz`)해 `run_meta.json`, 로그 `run_id`, 종료 처리 확인
 
@@ -51,11 +51,11 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - `scripts/run_one.sh`, `scripts/targets/jq.env`, `run.py --no_agent`/`--run_id`, agent `--run_id`. 테스트 7개(가짜 퍼저)
 - 방법 2: `agent/roadblock_state.py`(레벨 0→1→2, roadblock당 5회 상한과 `skip` 기록, 결과 대기 중 재선택 금지, 환경 오류 60초 대기). 꺼지면 원본과 같음
 - 방법 3: `agent/input_probe.py`(바이트 변형 8개 실행으로 판별, `defer` 기록, 미룬 roadblock은 마지막에 선택). 꺼지면 원본과 같음
-- 방법 1(머지 대기): `agent/dict_stage.py`(slice 상수 16개로 후보 32개를 직접 실행, 뒤집히면 LLM 생략, `dict` 기록). 혼자 실행하는 명령과 효과 상한 측정 도구 포함
+- 방법 1(PR #16, 정우 승인): `agent/dict_stage.py`(slice 상수 16개로 후보 32개를 직접 실행, 뒤집히면 LLM 생략, `dict` 기록). 혼자 실행하는 명령과 효과 상한 측정 도구 포함
 
 ## 아직 정하지 않은 것
 
-- 방법 2와 4를 함께 쓸 때 재시도 5회를 roadblock 단위로 셀지, 묶음 단위로 셀지
+- 방법 4에 나란히 막힌 roadblock 묶음을 넣을지(측정 후). 넣으면 로그·C3 정의를 정우와 정하고, 재시도 5회를 어느 단위로 셀지도 정함
 - 본 실험의 최종 규모: 예비 실행에서 한도 소모율을 본 뒤 `evaluation_metrics.md` 11절의 순서로 조정할지
 - 정우가 `eval_tasks.md`의 기한에 무리가 없다고 보는지(무리가 있으면 PR로 변경 제안)
 - 방법 4 묶음 호출의 로그 형식·호출 수(C3) 정의, 방법 1 사전 단계의 `decision` 값: 해당 방법 설계 때 정우와 정함
@@ -67,6 +67,11 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-03 · Claude Code (방법 4 재정의, 측정 도구)
+- PR #16(방법 1)을 정우 승인 후 머지
+- 방법 4의 원래 의도(막힌 곳 근처에 막힌 곳이 더 있음, Driller)를 확인하고 "근처에서 이어질 검사까지 한 번에 넘기기"로 재정의. 방법 4가 켜졌을 때만 프롬프트 한 문장 추가를 허락받음
+- `tools/roadblock_neighbors.py`: 기준선 로그에서 줄줄이·나란히 막힘의 호출 비율을 셈. 설계 초안 `design_lookahead.md`
 
 ### 2026-12-03 · Claude Code (방법 1 구현)
 - `dict_stage.py`: 원본 slice에서 상수를 뽑아(분기 줄 먼저) 시드 구조에 맞춰 후보를 만들고 `input_probe.run_input`으로 직접 확인. 뒤집히면 agent queue에 넣고 LLM 생략

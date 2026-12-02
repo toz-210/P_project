@@ -30,6 +30,7 @@
 | [design_context_escalation.md](design_context_escalation.md) | 방법 2(최소 문맥으로 시작해 실패하면 확장) 설계와 구현 | 방법 2 설계가 바뀔 때 |
 | [design_input_independent.md](design_input_independent.md) | 방법 3(입력과 무관한 분기를 판별해 미루기) 설계와 구현 | 방법 3 설계가 바뀔 때 |
 | [design_dictionary_stage.md](design_dictionary_stage.md) | 방법 1(slice 상수로 먼저 시도하는 사전 단계) 설계, 구현, 따로 실험하는 방법, 효과 상한 측정 | 방법 1 설계가 바뀔 때 |
+| [design_lookahead.md](design_lookahead.md) | 방법 4(근처에서 이어질 검사까지 한 번에 넘기기)의 의도, 설계 초안, 효과 측정 방법 | 방법 4 설계가 바뀔 때 |
 | [design_collaboration.md](design_collaboration.md) | 계정과 도구가 달라도 규칙과 문서를 공유하는 방식 | 공유 방식이 바뀔 때 |
 | [log_format.md](log_format.md) | `llm_calls.jsonl` 기록 형식 | 기록 필드가 바뀔 때 |
 | [prompt_flow.md](prompt_flow.md) | 원본 HyLLfuzz의 프롬프트 흐름 | 원본 분석 내용이 늘어날 때 |
