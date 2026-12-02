@@ -4,6 +4,7 @@ Task to process a single input, including slicing, prompting, and generating new
 import os
 import globals
 import llm_log
+import input_probe
 import prompt
 import roadblock_state
 import utils
@@ -215,14 +216,34 @@ class Cond_Solver:
                 f"{globals.total_prompting_times},{start_time},{cut_time},{duration},{solving_target},{seed_id},{res},{sliced_code_lines}\n")
         return res
 
-    def select_cond(self) -> str:
+    def select_cond(self, excluded: set = None) -> str:
         """
         Select a condition.
+        `excluded` (method 2): conditions not to select. With method 3 on,
+        deferred (input-independent) conditions are selected only when no
+        other condition is left.
         """
         # Original design: model the conditon selection as a multi-armed bandit problem.
         # However, as there are so many conditions, adjusting the probability for each arm is time-consuming.
         # Therefore, we use a simple random selection for now. We will introduce some smart selection strategies in the future.
-        return globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR)
+        if input_probe.enabled():
+            cond = globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR,
+                                                   excluded=set(excluded or ()) | input_probe.deferred())
+            if cond is not None:
+                return cond
+        return globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR,
+                                               excluded=excluded or None)
+
+    def defer_if_input_independent(self, cond_key: str, seed_id) -> bool:
+        """
+        Method 3: check a roadblock once, before its first LLM call. True if it
+        was deferred now (the caller ends the round without calling the LLM).
+        """
+        if not input_probe.enabled() or input_probe.is_checked(cond_key):
+            return False
+        seed_path = utils.retrive_seed(int(seed_id), globals.fuzzer_seed_queue)
+        return input_probe.check(cond_key, seed_path, self.analyzer, self.source_code_dir,
+                                 self.subject, self.args)
 
     def select_seed(self, cond_key: str, excluded_seeds: set) -> tuple:
         """
@@ -243,8 +264,7 @@ class Cond_Solver:
         """
         if roadblock_state.in_cooldown():
             return
-        cond = globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR,
-                                               excluded=roadblock_state.excluded())
+        cond = self.select_cond(excluded=roadblock_state.excluded())
         logging.debug(f"Selected condition: {cond}")
         if cond is None:
             return
@@ -257,6 +277,8 @@ class Cond_Solver:
             if seed_id is None or branch is None:
                 break
             excluded_seeds.add(seed_id)
+            if self.defer_if_input_independent(cond, seed_id):
+                return
             attempt = roadblock_state.Attempt(cond)
             if self.solve_cond(cond, branch, int(seed_id), attempt):
                 globals.update_cond_interestingness(cond, -1)
@@ -310,6 +332,8 @@ class Cond_Solver:
                     # handle the case when there is no seed that covers the condition
                     break
                 excluded_seeds.add(seed_id)
+                if self.defer_if_input_independent(cond, seed_id):
+                    return
                 if self.solve_cond(cond, branch, int(seed_id)):
                     reward = -1
                     globals.update_cond_interestingness(cond, reward)
