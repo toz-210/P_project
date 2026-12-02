@@ -6,25 +6,26 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-03, Claude Code (toz-210) — 방법 2 구현
+마지막 갱신: 2026-12-03, Claude Code (toz-210) — 방법 3 구현
 
 ## 한 줄 요약
 
-HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업, 방법 2(최소 문맥에서 확장, 5회 상한)까지 끝났고, 다음은 Linux 실제 실행과 방법 3·4 설계입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업, 방법 2(최소 문맥에서 확장, 5회 상한), 방법 3(입력과 무관한 분기 미루기)까지 끝났고, 다음은 방법 1(정우 승인 대기)·4와 Linux 실제 실행입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
 
 담당은 둘로 나눕니다(2026-12-02 확정, 2026-12-03 정우 합의. 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
 ## 지금 하고 있는 일
 
-- **A: 방법 2 구현 완료**(`agent/roadblock_state.py`, 단위 테스트 16개 추가, 전체 40개 통과). 실제 퍼저로는 아직 안 돌려 봄
+- **A: 방법 3 구현 완료**(`agent/input_probe.py`, 테스트 14개 추가, 전체 54개 통과). 방법 2·3 모두 실제 퍼저로는 아직 안 돌려 봄
+- **A: 방법 1 구현 예정.** 로그에 `decision: "dict"`를 추가해야 해서 정우 승인 대기(원영이 메시지 전달)
 
 ## 다음 할 일
 
 중간 평가(12/7) 전:
 
 2. A: 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함), `scripts/run_one.sh` 전달
-3. A: 방법 3(입력 무관 분기 판별)과 방법 4(묶음 호출) 설계
-4. A: Linux에서 퍼저 전체 실행 1회(`run_one.sh`로 `hyllfuzz`, `smart --methods m2`), 실제 한도 초과 출력 형식, 방법 2의 레벨별 해결률 확인 (장비 확보 시, 12/5)
+3. A: 방법 1 구현(정우 승인 후 머지), 방법 4 설계(프롬프트 문구 변경 허락, 로그·호출 수 정의 합의 필요)
+4. A: Linux에서 퍼저 전체 실행 1회(`run_one.sh`로 `hyllfuzz`, `smart --methods m2,m3`), 실제 한도 초과 출력 형식, 방법 2의 레벨별 해결률, 방법 3의 `defer` 수와 판별 시간 확인 (장비 확보 시, 12/5)
 5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
 6. A, B: PPT 완성, 발표 연습 (12/6)
 
@@ -49,10 +50,10 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - 기반 퍼저 검토: AFL++ 확정(PR #10) 후 전환 구현(PR #11)까지 했으나, 결과 해석·기준선·일정 문제로 AFL 2.57b로 고정. PR #11은 닫음. 근거는 `design_base_fuzzer.md`
 - `scripts/run_one.sh`, `scripts/targets/jq.env`, `run.py --no_agent`/`--run_id`, agent `--run_id`. 테스트 7개(가짜 퍼저)
 - 방법 2: `agent/roadblock_state.py`(레벨 0→1→2, roadblock당 5회 상한과 `skip` 기록, 결과 대기 중 재선택 금지, 환경 오류 60초 대기). 꺼지면 원본과 같음
+- 방법 3: `agent/input_probe.py`(바이트 변형 8개 실행으로 판별, `defer` 기록, 미룬 roadblock은 마지막에 선택). 꺼지면 원본과 같음
 
 ## 아직 정하지 않은 것
 
-- 방법 3 판별 방식: AFL 2.57b로 고정해서 CmpLog 기록은 쓸 수 없음. 입력 바이트를 바꿔 실행해 분기 결과가 변하는지 보는 방식의 세부 설계
 - 방법 2와 4를 함께 쓸 때 재시도 5회를 roadblock 단위로 셀지, 묶음 단위로 셀지
 - 본 실험의 최종 규모: 예비 실행에서 한도 소모율을 본 뒤 `evaluation_metrics.md` 11절의 순서로 조정할지
 - 정우가 `eval_tasks.md`의 기한에 무리가 없다고 보는지(무리가 있으면 PR로 변경 제안)
@@ -64,6 +65,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-03 · Claude Code (방법 3 구현)
+- 실험을 앞당기려고 구현 순서를 3 → 1 → 4로 정하고 방법 3부터 구현
+- `input_probe.py`: 후보 입력을 AutoTrace 빌드로 실행해 분기 결과를 읽는 공용 도구(방법 1도 사용)와 방법 3 판별. `autobug`는 `BRANCH.dump` 충돌을 피하려고 임시 폴더에서 실행
+- 설계 문서 `design_input_independent.md`, `AGENTS.md` 방법 3 문구, `decisions.md` 2줄. 테스트 14개(가짜 프로그램·가짜 `autobug`로 실제 하위 프로세스 실행)
+- 정우에게 방법 1의 `decision: "dict"` 추가 승인 요청 메시지 초안 작성
 
 ### 2026-12-03 · Claude Code (방법 2 구현)
 - 결정 4개를 추천안으로 확정하고 `decisions.md`에 기록

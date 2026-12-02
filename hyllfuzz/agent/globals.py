@@ -44,6 +44,16 @@ CONTEXT_LEVELS: list = [
 ]
 MAX_ROADBLOCK_ATTEMPTS: int = 5
 
+# Method 3 (project_docs/design_input_independent.md): before the first LLM call
+# for a roadblock, run PROBE_MUTANTS random byte mutants of the seed (each with
+# 1..PROBE_MAX_BYTES bytes replaced). If at least PROBE_MIN_REACHED of them reach
+# the condition and none takes other branches than the seed, defer it.
+input_independence_check: bool = "m3" in smart_methods
+PROBE_MUTANTS: int = 8
+PROBE_MAX_BYTES: int = 8
+PROBE_MIN_REACHED: int = 2
+PROBE_EXEC_TIMEOUT_SEC: int = 10
+
 
 def incre_total_prompting_times() -> None:
     global total_prompting_times
