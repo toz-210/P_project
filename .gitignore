@@ -23,3 +23,6 @@ __pycache__/
 
 # Personal session prompt exports (scripts/export_prompts.py); kept local, not shared
 project_docs/sessions/
+
+# macOS Finder metadata
+.DS_Store
