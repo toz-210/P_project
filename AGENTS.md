@@ -74,9 +74,9 @@ python3 run.py -i <seeds> -o <out> -n <name> -s <afl_binary> -b <autotrace_binar
 HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발한다.
 
 ## 구현할 방법 (각각 설정으로 켜고 끌 수 있어야 함)
-1. 단계적 호출: CmpLog로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달
+1. 단계적 호출: 비용이 없는 방법으로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달. AFL 2.57b에서는 slice의 상수를 사전처럼 넣어 보는 단계를 쓰고, AFL++로 전환하면 CmpLog로 대체한다.
 2. 최소 문맥으로 호출, 실패 시 문맥 확장, roadblock당 재시도 5회 상한, 상한 도달 시 skip
-3. 입력과 무관한 분기는 CmpLog 기록으로 판별하여 후순위 처리(defer, 제외하지 않음). LLM 호출 전에 판별
+3. 입력과 무관한 분기는 LLM 호출 전에 판별하여 후순위 처리(defer, 제외하지 않음). 판별 방법은 미정(후보: 입력 바이트를 바꿔 실행해 분기 결과가 변하는지 확인, CmpLog 기록).
 4. 같은 함수 안의 인접 roadblock을 묶어서 한 번에 호출
 
 ## 지켜야 할 규칙
