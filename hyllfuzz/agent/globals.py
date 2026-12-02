@@ -12,11 +12,16 @@ STUCK_THRESHOLD: int = 90
 MAX_SELECTION_TRIES: int = 2
 MAX_PROMPT_TRIES: int = 2000
 
-# Model related
-openai_model: str = "gpt-4o"
-openai_temperature: float = 0.5
-openai_top_p: float = 1.0
-openai_max_tokens: int = 4095
+# Model related: the LLM is called through the Claude Code CLI (`claude -p`).
+# temperature, top_p and max_tokens cannot be set through `claude -p`.
+llm_cli: str = "claude"
+llm_model: str = "sonnet"
+# timeout of one LLM call in seconds
+llm_timeout_sec: int = 300
+# after a rate-limit error, wait this long before sending the next call
+llm_rate_limit_cooldown_sec: int = 60
+# how long to wait for AFL to import an agent seed before recording the call as unsolved
+llm_result_timeout_sec: int = 600
 # the number of times to prompt the LLM to get reasonable inputs
 prompting_times: int = 1
 

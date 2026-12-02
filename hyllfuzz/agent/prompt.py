@@ -7,10 +7,8 @@ import json
 import globals
 import ast
 import time
-from openai import OpenAI
-
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"),
-                organization=os.getenv("OPENAI_ORG"))
+import llm_client
+import llm_log
 
 # Tactic-1: We split this task into simper sub-tasks to make it easier to solve.
 # Tactic-2: Instruct the model to think before generating the input.
@@ -107,10 +105,11 @@ def save_llm_io(messages: list, response_text, meta: dict) -> None:
 
 
 def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target: str,
-                           sliced_code_lines: int = None) -> bool:
+                           sliced_code_lines: int = None, cond_key: str = None) -> bool:
     """
     Generate the input based on the sliced code and the branch.
     """
+    roadblock = llm_log.roadblock_from_cond_key(cond_key)
     prompt = prepare_prompt(sliced_code_path, seed_path)
 
     messages = [
@@ -146,42 +145,48 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             "seed_path": seed_path,
             "sliced_code_path": sliced_code_path,
             "sliced_code_lines": sliced_code_lines,
-            "model": globals.openai_model,
-            "temperature": globals.openai_temperature,
-            "top_p": globals.openai_top_p,
-            "max_tokens": globals.openai_max_tokens,
+            "model": globals.llm_model,
+            # not supported by `claude -p`
+            "temperature": None,
+            "top_p": None,
+            "max_tokens": None,
             "start_time": time.time(),
         }
-        try:
-            response = client.chat.completions.create(model=globals.openai_model,
-                                                      messages=messages,
-                                                      temperature=globals.openai_temperature,
-                                                      top_p=globals.openai_top_p,
-                                                      max_tokens=globals.openai_max_tokens)
-            raw_answer = response.choices[0].message.content
-            meta["end_time"] = time.time()
-            meta["finish_reason"] = response.choices[0].finish_reason
-            usage = getattr(response, "usage", None)
-            if usage is not None:
-                meta["usage"] = {
-                    "prompt_tokens": getattr(usage, "prompt_tokens", None),
-                    "completion_tokens": getattr(usage, "completion_tokens", None),
-                    "total_tokens": getattr(usage, "total_tokens", None),
-                }
-            save_llm_io(messages, raw_answer, meta)
-            answer = raw_answer.strip()
-        except Exception as e:
-            logging.error(f"Failed to generate the input: {e}")
-            meta["end_time"] = time.time()
-            meta["error"] = repr(e)
-            save_llm_io(messages, None, meta)
+        result = llm_client.call_llm(SYSTEM_PROMPT, prompt)
+        meta["end_time"] = time.time()
+        meta["model"] = result.model or globals.llm_model
+        meta["finish_reason"] = result.subtype
+        meta["stop_reason"] = result.stop_reason
+        meta["latency_sec"] = result.latency_sec
+        meta["wait_sec"] = result.wait_sec
+        meta["usage"] = result.usage
+        record = llm_log.make_record(
+            roadblock, "call", "stalled", event_time=meta["end_time"],
+            model=meta["model"],
+            input_tokens=llm_client.total_input_tokens(result.usage),
+            output_tokens=llm_client.output_tokens(result.usage),
+            prompt_lines=sliced_code_lines,
+            latency_sec=round(result.latency_sec, 3),
+            wait_sec=round(result.wait_sec, 3))
+
+        if not result.ok:
+            logging.error(
+                f"Failed to generate the input: {result.error_kind}: {result.error_message}")
+            meta["error"] = f"{result.error_kind}: {result.error_message}"
+            save_llm_io(messages, result.text, meta)
+            record["result"] = "error"
+            llm_log.write_record(record)
             res_list.append(False)
             continue
+        save_llm_io(messages, result.text, meta)
+        answer = result.text.strip()
 
         # Search the part ```answer: <Put Generated Input here>``` from the answer
         # and extract the generated input content if found
         if "```my_answer: " not in answer:
             logging.error("No answer found in the response")
+            record["result"] = "error"
+            llm_log.write_record(record)
             res_list.append(False)
             continue
         answer = answer.split("```my_answer: ")[1].split("```")[0]
@@ -194,9 +199,14 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             logging.error(f"Failed to evaluate the answer: {e}")
 
         if answer is None:
+            record["result"] = "error"
+            llm_log.write_record(record)
             res_list.append(False)
             continue
+        # the seed is saved as id:<seed_id>; AFL names its import sync:agent,src:<seed_id>
+        seed_id = globals.current_agent_input_id
         save_input_to_agent_queue(answer, solving_target)
+        llm_log.add_pending(seed_id, record, meta["end_time"])
         res_list.append(True)
 
     # return True if most of the prompting results is True

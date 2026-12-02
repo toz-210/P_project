@@ -3,6 +3,7 @@ Task to process a single input, including slicing, prompting, and generating new
 """
 import os
 import globals
+import llm_log
 import prompt
 import utils
 import logging
@@ -88,6 +89,13 @@ class Cond_Tracker:
             if "sync:agent" in seed_path:
                 # get the src id: id:000136,sync:agent,src:000013
                 src_id = seed_path.split(",")[2].split(":")[1]
+                # the LLM call that produced this seed is solved (import within the result timeout)
+                try:
+                    imported_at = os.path.getmtime(seed_path)
+                except OSError:
+                    imported_at = None
+                llm_log.resolve_imported(int(src_id), imported_at,
+                                         globals.llm_result_timeout_sec)
                 # get the src seed path
                 src_seed_path = utils.retrive_seed(
                     int(src_id), globals.agent_seed_queue)
@@ -118,6 +126,8 @@ class Cond_Tracker:
         Run the task.
         """
         self.analyze_seed_queue()
+        # LLM calls whose seed AFL has not imported in time are unsolved
+        llm_log.expire_pending(globals.llm_result_timeout_sec)
 
 
 class Cond_Solver:
@@ -184,7 +194,7 @@ class Cond_Solver:
             f"Prompting for {solving_target} with {sliced_code_lines} lines of sliced code")
 
         res = prompt.generate_input_to_cond(
-            sliced_code_path, seed_path, solving_target, sliced_code_lines)
+            sliced_code_path, seed_path, solving_target, sliced_code_lines, cond_key)
         globals.incre_total_prompting_times()
         cut_time = time.time()
         duration = cut_time - start_time
