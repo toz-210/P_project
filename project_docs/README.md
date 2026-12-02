@@ -26,6 +26,8 @@
 | [STATUS.md](STATUS.md) | 현재 상황 인계 파일. 지금 하는 일, 다음 할 일, 최근 작업 기록 | 작업을 마칠 때마다(Claude Code, Cowork 등 어떤 도구든) |
 | [decisions.md](decisions.md) | 결정 기록. 맨 위 변경 이력 표에 날짜·작성자·항목·변경 내용·이유 | 무언가를 정하거나 바꿀 때마다 |
 | [design_llm_client.md](design_llm_client.md) | OpenAI 호출을 `claude -p`로 바꾼 설계와 구현 결과 | LLM 호출이나 기록 방식이 바뀔 때 |
+| [design_base_fuzzer.md](design_base_fuzzer.md) | 기반 퍼저를 AFL 2.57b로 두는 이유(AFL++·CmpLog를 쓰지 않은 근거, 검토한 대안, AFL++ 이식에서 확인한 사실, 다시 검토할 조건) | 기반 퍼저 결정을 다시 검토할 때 |
+| [design_context_escalation.md](design_context_escalation.md) | 방법 2(최소 문맥으로 시작해 실패하면 확장) 설계 초안 | 방법 2 설계가 바뀔 때 |
 | [design_collaboration.md](design_collaboration.md) | 계정과 도구가 달라도 규칙과 문서를 공유하는 방식 | 공유 방식이 바뀔 때 |
 | [log_format.md](log_format.md) | `llm_calls.jsonl` 기록 형식 | 기록 필드가 바뀔 때 |
 | [prompt_flow.md](prompt_flow.md) | 원본 HyLLfuzz의 프롬프트 흐름 | 원본 분석 내용이 늘어날 때 |

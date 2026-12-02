@@ -43,6 +43,10 @@ AI 코딩 도구(Claude Code, Codex 등)와 논의하거나 팀에서 정한 내
 | 2026-12-02 | toz-210 | C. CmpLog 마련 | 단계적 전환(AFL 2.57b로 시작, AFL++는 확인 후 결정) → **AFL++로 전환 확정**. 비교군 셋을 모두 같은 AFL++ 빌드 위에서 돌림. `hyllfuzz`는 CmpLog 끔, `smart`는 CmpLog 켬, `afl`은 AFL++ CmpLog 단독. 원본 HyLLfuzz(AFL 2.57b)는 보조 실험과 참고용. 방법 2, 3, 4는 퍼저와 무관하므로 전환 전에 먼저 구현 | 평가 설계(비교군 통일, 방법 1 = CmpLog)의 전제. 기준선만 AFL로 두면 차이의 원인을 구분할 수 없고, 제안서도 기반 퍼저를 AFL++로 적었음 |
 | 2026-12-02 | toz-210 | 방법 1의 단계 구성 | AFL 2.57b에서 slice 상수 사전 단계를 씀 → **쓰지 않음**. 방법 1은 AFL++ CmpLog | AFL++로 확정되어 사전 단계는 CmpLog와 같은 일을 두 번 하게 됨(앞선 결정의 이유와 같음) |
 | 2026-12-02 | toz-210 | `evaluation_metrics.md`, `eval_tasks.md`의 기반 퍼저 | "세 비교군이 같으면 됨(현재 AFL 2.57b)" → **AFL++ 고정**. `fuzzer_stats`, `plot_data`의 형식 기준도 AFL++. `eval/fixtures/`의 두 파일은 AFL++ 형식으로 교체 예정. 보조 실험(HyLLfuzz+AFL 대 HyLLfuzz+AFL++) 추가 | 위 결정을 평가 문서에 반영. 이 문서를 처음 쓸 때 이전의 단계적 전환 결정을 따랐던 것을 바로잡음. B가 아직 작업을 시작하기 전이라 사전 동의 없이 반영하고 B에게 알림 |
+| 2026-12-02 | toz-210 | C. CmpLog 마련 / 기반 퍼저 | AFL++ 확정(PR #10) → **AFL 2.57b로 고정(최종)**. 비교군 셋 모두 이 저장소의 AFL 2.57b, CmpLog 쓰지 않음. AFL++ 전환 구현(PR #11)은 머지하지 않고 닫음(브랜치 `feat/aflpp-base-fuzzer`는 참고용으로 남김). 근거는 `design_base_fuzzer.md` | 기준선을 원본 HyLLfuzz 그대로 두어 "같은 퍼저에서 LLM 호출만 줄였다"는 비교가 가장 깔끔함. AFL++에서는 CmpLog가 정체를 줄여 비용 절감과 커버리지 차이에 CmpLog 효과가 섞임(`afl`이 `hyllfuzz`보다 높게 나올 수도 있음). CmpLog는 roadblock별 단계가 아니라 항상 도는 기능이라 방법 1의 정의와도 덜 맞음. AFL++ 실제 동작이 미확인이고 이식에서 확인할 항목이 많아(`last_find`, 10분 sync, `src` 번호 방식 등) 중간 평가 일정에 부담 |
+| 2026-12-02 | toz-210 | 방법 1의 단계 구성 | CmpLog → **slice 상수 사전 단계를 씀**(AFL++ 결정 이전의 방식으로 돌아감) | 기반 퍼저가 AFL 2.57b라 CmpLog가 없음. 사전 단계는 LLM에 보낼 그 roadblock의 slice에서 상수를 뽑아 먼저 넣어 보므로 roadblock별 단계로 구현됨 |
+| 2026-12-02 | toz-210 | `AGENTS.md`, `evaluation_metrics.md`, `eval_tasks.md`의 기반 퍼저 | PR #10의 AFL++ 문구를 되돌리고 AFL 2.57b로 고정. `AGENTS.md`에 "기반 퍼저" 절(AFL 2.57b 고정, 다시 바꿀 때의 절차)을 둠. `evaluation_metrics.md`의 `run_meta.json`에서 `cmplog` 필드와 보조 실험(AFL 대 AFL++)을 뺌. 기준 문서 변경이라 정우의 PR 승인 후 머지 | 위 결정을 기준 문서에 반영. 근거를 한 문서에 모아, 기반 퍼저를 다시 논의할 때 같은 검토를 반복하지 않게 하기 위해 |
+| 2026-12-02 | toz-210 | 실행 명령 구현 | `scripts/run_one.sh`와 `scripts/targets/jq.env` 추가. `afl`은 `run.py --no_agent`, `hyllfuzz`는 원본 agent, `smart`는 `--methods`(기본 전부). `run_id`는 `<target>-<fuzzer>-<out_dir 마지막 이름>`이며 agent에 `--run_id`로 넘겨 로그와 `run_meta.json`이 같은 값을 씀. 방법은 `SMART_METHODS` 환경변수로 agent에 전달(방법 구현 전까지는 읽지 않음). 종료 코드는 인자 오류 2, 시간 전 중단 1 | `evaluation_metrics.md` 10.4절. 기존 agent는 출력 폴더 이름(`01`)을 `run_id`로 써서 10.3절의 `jq-smart-01`과 맞지 않았음. 세 비교군을 같은 launcher로 띄워야 종료 방식과 조건이 같아짐 |
 
 ## 2026-12-02
 
@@ -99,6 +103,8 @@ AI 코딩 도구(Claude Code, Codex 등)와 논의하거나 팀에서 정한 내
 A(`result` 판정)와 B(`input_tokens` 정의)는 2026-12-02에 확정되어 위 "확정된 결정"과 변경 이력으로 옮겼습니다.
 
 C(CmpLog 마련)는 2026-12-02에 AFL++ 전환으로 정했다가, 같은 날 **단계적 전환**(AFL 2.57b로 시작, AFL++는 가능성 확인 후 결정)으로 바꿨습니다(변경 이력 참고).
+
+이후 AFL++ 확정(PR #10)을 거쳐, 최종적으로 **AFL 2.57b로 고정하고 CmpLog를 쓰지 않기로** 했습니다(2026-12-02). 근거는 `design_base_fuzzer.md`에 있습니다.
 
 ### D. 방법 3: 입력과 무관한 분기를 어떻게 판별할까
 

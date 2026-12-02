@@ -16,6 +16,7 @@ Paths in this file are relative to the repository root.
 
 - `hyllfuzz/`: the fuzzer itself (AFL sources plus the Python agent in `hyllfuzz/agent/`).
 - `benchmark/`: Dockerfiles and scripts for the paper's benchmark subjects (`build_all.sh`, `run_all.sh`, `shared/`).
+- `scripts/`: shared tooling, including `scripts/run_one.sh` (one experiment run) and `scripts/targets/<target>.env` (per-target paths).
 - `project_docs/`: the team's own documents.
 - `README.md`, `LICENSE`: the artifact's top-level README and GPL-3.0 license.
 
@@ -39,7 +40,7 @@ cd agent/AutoBug && make debug       # -O0 -g build of autobug
 
 LLM: the agent calls the Claude Code CLI (`claude -p --output-format json`, Sonnet) through `hyllfuzz/agent/llm_client.py`, so `claude` must be installed and logged in on the machine that runs the agent. No Python packages beyond the standard library are needed. Model, timeouts and the rate-limit cooldown are in `hyllfuzz/agent/globals.py`. `python3 hyllfuzz/agent/llm_client.py "<prompt>"` sends one prompt without the fuzzer. Every call is recorded in `<out>/agent/llm_calls.jsonl` (`project_docs/log_format.md`) by `hyllfuzz/agent/llm_log.py`.
 
-Tests: `python3 -m unittest discover hyllfuzz/agent/tests` (the CLI is faked; no real calls). There is no linter config.
+Tests: `python3 -m unittest discover hyllfuzz/agent/tests` (the CLI is faked; no real calls) and `python3 -m unittest discover scripts/tests` (`run_one.sh` with a fake `afl-fuzz`). There is no linter config.
 
 ## Preparing a subject (two builds per target)
 
@@ -57,7 +58,13 @@ python3 run.py -i <seeds> -o <out> -n <name> -s <afl_binary> -b <autotrace_binar
   -c <ori_source_dir> [-r="<args, @@ for file input>"] -f ./afl-fuzz -a ./agent/
 ```
 
-`hyllfuzz/run-subject.sh` shows full invocations (it needs `SUBJECTS_DIR` and `HYLLFUZZ_DIR` set). `hyllfuzz/run.py` starts `afl-fuzz -M master -m none` and, 10 seconds later, `hyllfuzz/agent/main.py`.
+`hyllfuzz/run-subject.sh` shows full invocations (it needs `SUBJECTS_DIR` and `HYLLFUZZ_DIR` set). `hyllfuzz/run.py` starts `afl-fuzz -M master -m none` and, 10 seconds later, `hyllfuzz/agent/main.py`. `--no_agent` runs the fuzzer alone; `--run_id <id>` sets the `run_id` written to `llm_calls.jsonl`.
+
+For experiments, use the one-run command that the evaluation tools call (`project_docs/evaluation_metrics.md` 10.4). It reads `scripts/targets/<target>.env`, runs `run.py` for the group, stops everything after `<duration_sec>`, and writes `<out_dir>/run_meta.json`:
+
+```bash
+scripts/run_one.sh <afl|hyllfuzz|smart> <target> <out_dir> <duration_sec> [--methods m1,m2,...]
+```
 
 ## Architecture: how the agent and AFL interact
 
@@ -74,12 +81,11 @@ python3 run.py -i <seeds> -o <out> -n <name> -s <afl_binary> -b <autotrace_binar
 HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발한다.
 
 ## 기반 퍼저
-- 기반 퍼저는 AFL++로 전환한다(2026-12-02 확정). 비교군 셋(`afl`, `hyllfuzz`, `smart`)을 모두 같은 AFL++ 빌드 위에서 돌린다. `hyllfuzz`는 CmpLog를 끄고, `smart`는 방법 1로 CmpLog를 켠다.
-- 전환 작업이 끝나기 전까지 이 저장소의 코드는 원본 그대로 AFL 2.57b다(위 "What this is"와 "Build"는 현재 코드 기준). 전환 작업은 A의 담당이며 Linux/x86-64 환경이 필요하다.
-- 방법 2, 3, 4의 agent 코드는 퍼저와 파일로만 연결되므로 전환 전에 먼저 구현해도 된다.
+- 기반 퍼저는 원본 HyLLfuzz와 같은 **AFL 2.57b**로 고정한다(2026-12-02 최종 결정). 비교군 셋(`afl`, `hyllfuzz`, `smart`)이 모두 이 저장소의 AFL 2.57b 빌드를 쓰고, CmpLog는 쓰지 않는다.
+- AFL++로 바꾸지 않은 이유와 검토 내용은 `project_docs/design_base_fuzzer.md`에 있다. 기반 퍼저를 다시 바꾸려면 그 문서의 "다시 검토할 조건"을 먼저 확인하고, `decisions.md`에 기록한 뒤 상대 담당의 승인을 받는다.
 
 ## 구현할 방법 (각각 설정으로 켜고 끌 수 있어야 함)
-1. 단계적 호출: 비용이 없는 방법으로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달. 기반 퍼저를 AFL++로 전환하고 CmpLog를 1단계로 쓴다(2026-12-02 확정). slice의 상수를 사전처럼 넣어 보는 단계는 쓰지 않는다.
+1. 단계적 호출: 비용이 없는 방법으로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달. slice의 상수를 사전처럼 넣어 보는 단계를 쓴다(CmpLog는 쓰지 않음).
 2. 최소 문맥으로 호출, 실패 시 문맥 확장, roadblock당 재시도 5회 상한, 상한 도달 시 skip
 3. 입력과 무관한 분기는 LLM 호출 전에 판별하여 후순위 처리(defer, 제외하지 않음). 판별 방법은 미정(후보: 입력 바이트를 바꿔 실행해 분기 결과가 변하는지 확인, CmpLog 기록).
 4. 같은 함수 안의 인접 roadblock을 묶어서 한 번에 호출

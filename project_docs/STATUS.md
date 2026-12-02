@@ -6,11 +6,11 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-02, Claude Code (toz-210) — 로그 필드 3개 구현, `eval/fixtures/` 제공
+마지막 갱신: 2026-12-02, Claude Code (toz-210) — 기반 퍼저를 AFL 2.57b로 고정(근거 문서), `scripts/run_one.sh` 작성
 
 ## 한 줄 요약
 
-HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **기반 퍼저는 AFL++로 전환하기로 확정**했고(비교군 셋 모두 AFL++), 전환 작업 전까지 저장소의 코드는 원본 그대로 AFL 2.57b입니다. **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
 
 담당은 둘로 나눕니다(2026-12-02 확정, 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
@@ -22,8 +22,8 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 중간 평가(12/7) 전:
 
-1. A: 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함) 전달
-2. A: `scripts/run_one.sh` 작성(`eval_tasks.md`의 "A가 먼저 제공해야 하는 것" 3번, `evaluation_metrics.md` 10.4절)
+1. A: AFL 2.57b 고정 PR을 정우가 승인하면 머지. 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함), `scripts/run_one.sh` 전달
+2. A, B: 분담을 정우와 직접 맞추기(보고서 7절은 방법별 분담, 저장소는 퍼저 안/밖 분담)
 3. A: 방법 2 구현(결정 4개를 받은 뒤), 테스트, 설계 문서 확정 (12/4)
 4. A: Linux에서 퍼저 전체 실행 1회, 실제 한도 초과 출력 형식 확인 (장비 확보 시, 12/5)
 5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
@@ -34,7 +34,8 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 7. A: `new_edges`를 실제로 채우기(현재 구현은 항상 `0`). 인터페이스 의미는 그대로라 형식 변경은 아님
 8. B: B1 로그 검증, B2 비용 계산 (12/8), B4 커버리지 측정, B5 실험 실행기 (12/9), B6 통계와 그래프 (12/10)
 9. `evaluation_metrics.md` 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치를 원문과 대조
-10. A: **AFL++ 전환**(Linux/x86-64 필요). 순서: 대상 하나(jq)를 AFL++로 빌드 → agent의 `last_path` 읽기를 AFL++의 항목 이름에 맞춤 → `agent/queue/`의 시드를 AFL++가 가져가는지 확인 → CmpLog 켜고 끄는 옵션을 `run.py`에 추가 → `eval/fixtures/`의 `fuzzer_stats`, `plot_data`를 실제 AFL++ 출력 형식으로 교체하고 B에게 알림
+10. A: 방법 1(slice 상수 사전 단계) 설계
+11. A: Linux에서 `scripts/run_one.sh`로 jq를 짧게 실제 실행(`afl`, `hyllfuzz`)해 `run_meta.json`, 로그 `run_id`, 종료 처리 확인
 
 ## 완료된 것
 
@@ -46,10 +47,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - PR #5로 전부 `main`에 머지(`a8b4021`)
 - 2인 분담·지표 확정(PR #7), 팀원 계정 추가(PR #8)
 - 로그 필드 3개(`cache_write_tokens`, `cache_read_tokens`, `context_level`) 구현, 단위 테스트 24개. `eval/fixtures/results/jq/smart/01/` 예시 데이터 제공
+- 기반 퍼저 검토: AFL++ 확정(PR #10) 후 전환 구현(PR #11)까지 했으나, 결과 해석·기준선·일정 문제로 AFL 2.57b로 고정. PR #11은 닫음. 근거는 `design_base_fuzzer.md`
+- `scripts/run_one.sh`, `scripts/targets/jq.env`, `run.py --no_agent`/`--run_id`, agent `--run_id`. 테스트 7개(가짜 퍼저)
 
 ## 아직 정하지 않은 것
 
-- 방법 3 판별 방식: CmpLog 기록(AFL++ 수정 필요) 또는 입력 바이트를 바꿔 실행해 분기 결과가 변하는지 보기
+- 방법 3 판별 방식: AFL 2.57b로 고정해서 CmpLog 기록은 쓸 수 없음. 입력 바이트를 바꿔 실행해 분기 결과가 변하는지 보는 방식의 세부 설계
 - 방법 2와 4를 함께 쓸 때 재시도 5회를 roadblock 단위로 셀지, 묶음 단위로 셀지
 - 본 실험의 최종 규모: 예비 실행에서 한도 소모율을 본 뒤 `evaluation_metrics.md` 11절의 순서로 조정할지
 - 정우가 `eval_tasks.md`의 기한에 무리가 없다고 보는지(무리가 있으면 PR로 변경 제안)
@@ -59,6 +62,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-02 · Claude Code (기반 퍼저 AFL 2.57b 고정)
+- PR #10(AFL++ 확정) 머지 후 AFL++ 전환을 PR #11로 구현했으나, CmpLog가 비교에 섞이는 문제·기준선 변경·미확인 위험·일정 때문에 AFL 2.57b 유지로 결정. PR #11은 닫고 브랜치는 남김
+- 근거 문서 `project_docs/design_base_fuzzer.md` 작성(대안 비교, 결정 이유, AFL++ 이식에서 확인한 사실, 약점과 대응, 다시 검토할 조건)
+- PR #10의 문서 변경을 되돌리고 `AGENTS.md`에 "기반 퍼저" 절(AFL 2.57b 고정) 추가, `decisions.md`에 4줄 기록
+- PR #11에서 퍼저와 무관한 부분만 가져옴: `scripts/run_one.sh`, `run.py --no_agent`/`--run_id`. 기준 문서 변경이라 정우 승인 후 머지
 
 ### 2026-12-02 · Claude (Cowork 채팅, 기반 퍼저 정정)
 - 기반 퍼저를 **AFL++로 확정**(단계적 전환에서 변경). `AGENTS.md`에 "기반 퍼저" 절 추가, 방법 1은 CmpLog로 고정하고 slice 사전 단계는 쓰지 않음
