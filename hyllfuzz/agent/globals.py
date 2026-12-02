@@ -61,6 +61,12 @@ dictionary_stage: bool = "m1" in smart_methods
 DICT_MAX_CONSTANTS: int = 16
 DICT_MAX_CANDIDATES: int = 32
 
+# Method 4 (project_docs/design_lookahead.md): append the code after the branch
+# (to the end of its function, at most LOOKAHEAD_LINES[level] lines; the middle
+# value when method 2 is off) to the slice and add one sentence to the prompt.
+lookahead: bool = "m4" in smart_methods
+LOOKAHEAD_LINES: list = [30, 60, 120]
+
 
 def incre_total_prompting_times() -> None:
     global total_prompting_times
