@@ -7,10 +7,10 @@ Claude Code 세션에서 논의하고 정한 내용을 팀원과 공유하기 �
 ### 저장소 구성 (완료)
 
 - 팀 저장소: `toz-210/P_project`
-  - `main`: 원본 HyLLfuzz 그대로입니다(커밋 `2f78457`). 기본 브랜치입니다.
-  - 태그 `baseline-original`: `main`과 같은 원본 커밋입니다. 기준선 실험은 이 태그로 재현합니다.
-  - `feat/claude-sonnet`: 팀의 변경 사항을 올리는 작업 브랜치입니다.
-  - PR #1 (`feat/claude-sonnet` → `main`): 문서, LLM 입출력 저장 옵션, `.gitignore`
+  - 태그 `baseline-original`: 원본 HyLLfuzz 커밋(`2f78457`)입니다. 기준선 실험은 이 태그로 재현합니다.
+  - `main`: 기본 브랜치입니다. 원본에서 시작해 PR이 머지된 결과가 쌓입니다.
+  - PR #1 (`feat/claude-sonnet` → `main`, 머지됨): 문서, LLM 입출력 저장 옵션, `.gitignore`
+  - `feat/llm-client`: `claude -p` 교체 작업 브랜치입니다(`main`에서 분기).
 - 원본 대비 변경은 커밋을 나눠서 기록합니다(라이선스 고지는 원본 그대로 유지).
 - `.gitignore`: 실험 출력(`out/`, `llm_io/`, `llm_calls.jsonl`), agent 임시 파일, 인증 파일(`.env`, `*.key` 등), Python 캐시를 제외합니다.
 
