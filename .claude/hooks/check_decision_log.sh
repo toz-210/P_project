@@ -4,7 +4,19 @@
 # Commits that change no decision can pass by carrying a
 # `No-Decision-Change: <reason>` trailer in their message.
 
-cmd=$(jq -r '.tool_input.command // empty')
+input=$(cat)
+
+# Without jq the command cannot be read reliably: block anything that looks
+# like a push and say why, instead of silently letting it through.
+if ! command -v jq >/dev/null 2>&1; then
+  if printf '%s' "$input" | grep -Eq 'git[[:space:]]+push'; then
+    echo "jq is not installed, so the decision-log check cannot run. Ask the user to install jq (macOS: brew install jq, Debian/Ubuntu: sudo apt install jq), then retry the push." >&2
+    exit 2
+  fi
+  exit 0
+fi
+
+cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
 
 # Only act on commands that run `git push`.
 if ! printf '%s' "$cmd" | grep -Eq '(^|[;&|(][[:space:]]*|^[[:space:]]*)git[[:space:]]+push([[:space:]]|$)'; then
