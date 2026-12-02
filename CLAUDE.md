@@ -2,6 +2,8 @@
 
 @AGENTS.md
 
+@project_docs/STATUS.md
+
 ## Claude Code only
 
 - The project rules are in `AGENTS.md` (imported above), shared with teammates who use other coding agents. Change rules there, not here.

@@ -23,6 +23,7 @@
 
 | 문서 | 내용 | 언제 고치나 |
 |---|---|---|
+| [STATUS.md](STATUS.md) | 현재 상황 인계 파일. 지금 하는 일, 다음 할 일, 최근 작업 기록 | 작업을 마칠 때마다(Claude Code, Cowork 등 어떤 도구든) |
 | [decisions.md](decisions.md) | 결정 기록. 맨 위 변경 이력 표에 날짜·작성자·항목·변경 내용·이유 | 무언가를 정하거나 바꿀 때마다 |
 | [design_llm_client.md](design_llm_client.md) | OpenAI 호출을 `claude -p`로 바꾼 설계와 구현 결과 | LLM 호출이나 기록 방식이 바뀔 때 |
 | [design_collaboration.md](design_collaboration.md) | 계정과 도구가 달라도 규칙과 문서를 공유하는 방식 | 공유 방식이 바뀔 때 |
