@@ -164,6 +164,8 @@ if __name__ == "__main__":
                         help="Output directory for the agent")
     parser.add_argument('--analyzer', required=True,
                         help="Path to the analyzer")
+    parser.add_argument('--run_id', required=False, default=None,
+                        help="run_id written to llm_calls.jsonl (default: name of the output dir)")
     parser.add_argument('--llm_io_dir', required=False, default=None,
                         help="If set, save the full prompt and response of every LLM call into this directory")
     args = parser.parse_args()
@@ -178,7 +180,8 @@ if __name__ == "__main__":
 
     # one line per LLM call in <agent_out_dir>/llm_calls.jsonl (project_docs/log_format.md)
     llm_log.init(os.path.join(args.agent_out_dir, "llm_calls.jsonl"),
-                 run_id=os.path.basename(os.path.dirname(os.path.abspath(args.agent_out_dir))),
+                 run_id=args.run_id or os.path.basename(
+                     os.path.dirname(os.path.abspath(args.agent_out_dir))),
                  source_code_dir=args.source_code_dir, fuzzer_stats=args.fuzzer_stats)
     # calls still waiting for AFL's verdict when the agent ends are recorded as unsolved
     atexit.register(llm_log.flush_pending)
