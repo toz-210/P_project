@@ -36,6 +36,7 @@
 | 장치 | 하는 일 |
 |---|---|
 | `.githooks/pre-push` | push 전에 결정 기록 갱신 여부를 확인. 바뀐 결정이 없으면 커밋 메시지에 `No-Decision-Change: <이유>`가 있어야 통과 |
-| `.githooks/post-merge` | pull한 뒤 새로 들어온 결정을 터미널에 보여 줌 |
-| `scripts/new_decisions.sh` | main에 있지만 내 브랜치에는 없는 결정을 보여 줌 |
+| `.githooks/post-merge`, `.githooks/post-rewrite` | pull한 뒤(merge 방식, rebase 방식 모두) 새로 들어온 결정과 바뀐 공유 문서 목록을 터미널에 보여 줌 |
+| `scripts/new_decisions.sh` | main에 있지만 내 브랜치에는 없는 결정과 바뀐 공유 문서(`AGENTS.md`, `CLAUDE.md`, `project_docs/`)를 보여 줌 |
+| `.gitattributes` | 둘이 동시에 `decisions.md`에 줄을 추가해도 충돌 없이 양쪽 줄을 남김(로컬 merge, rebase, pull) |
 | GitHub Actions `decision-log` | PR마다 pre-push와 같은 확인(훅을 안 켠 경우의 안전망) |

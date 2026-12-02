@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # Shared post-merge hook (turned on by scripts/setup.sh): after a pull or
-# merge, show the decision-log rows that came in.
-rows=$(git diff ORIG_HEAD HEAD -- project_docs/decisions.md 2>/dev/null \
-  | grep -E '^\+\|' | grep -vE '^\+\|[-| ]+\|$' | sed 's/^+//')
-if [ -n "$rows" ]; then
+# merge, show the decisions and shared documents that came in.
+if changes=$("$(git rev-parse --show-toplevel)"/scripts/shared_changes.sh ORIG_HEAD HEAD); then
   echo ""
-  echo "New decisions in project_docs/decisions.md:"
-  echo "$rows"
+  echo "$changes"
   echo ""
 fi
 exit 0

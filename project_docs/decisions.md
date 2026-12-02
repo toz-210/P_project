@@ -21,6 +21,7 @@ AI 코딩 도구(Claude Code, Codex 등)와 논의하거나 팀에서 정한 내
 | 2026-12-02 | toz-210 | 계정 구성 | 퍼저 실험은 팀 Max 계정으로만 돌림(기준선과 Smart Fuzzer는 하나씩). 코딩은 각자 개인 계정(Claude Pro, OpenAI 등) | 실험 중 같은 계정을 코딩에 쓰면 사용 한도를 나눠 써서 `rate_limit`, `wait_sec` 측정이 섞임. 한도가 큰 Max를 실험에 씀. 계정 공유는 하지 않음 |
 | 2026-12-02 | toz-210 | 공유 방식 (도구 무관) | 규칙을 `CLAUDE.md`에서 `AGENTS.md`로 옮김(`CLAUDE.md`는 불러오기만). push 확인을 Claude Code 훅에서 git 훅(`.githooks/pre-push`)과 GitHub Actions로 바꿈. 새 결정 알림은 `scripts/new_decisions.sh`와 `post-merge` 훅. 결정 기록에 작성자 열 추가 | 팀원이 OpenAI(Codex)로 코딩하므로, Claude Code 전용 장치로는 규칙과 확인이 적용되지 않음. git과 저장소 파일은 어떤 도구에서도 같음 |
 | 2026-12-02 | toz-210 | Docs 사본 | 갱신 중단(A안). 기준 문서는 저장소 `project_docs/`만. Docs 사본에는 "최신은 GitHub" 안내만 남김 | Docs는 실험용 Max 계정 소유라, 개인 계정의 Claude나 팀원의 Codex가 고칠 수 없음. 두 곳을 맞추는 부담 없이 한 곳만 관리 |
+| 2026-12-02 | toz-210 | 공유 알림 범위, 동시 수정 | 알림에 결정 줄과 함께 바뀐 공유 파일(`AGENTS.md`, `CLAUDE.md`, `project_docs/`) 목록 추가. rebase 방식 pull용 `post-rewrite` 훅 추가. `decisions.md`는 union merge(동시에 줄을 추가해도 양쪽 보존) | 설계 문서나 규칙만 바뀌면 AI가 몰랐음. `pull --rebase`는 post-merge를 부르지 않음. 결정 기록은 추가만 하는 표라 충돌 대신 양쪽을 남기면 됨 |
 
 ## 2026-12-02
 

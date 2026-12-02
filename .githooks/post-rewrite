@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Shared post-rewrite hook (turned on by scripts/setup.sh): `git pull --rebase`
+# with local commits does not run post-merge, so show the incoming decisions
+# and shared documents here. ORIG_HEAD is the branch before the rebase.
+[ "$1" = "rebase" ] || exit 0
+if changes=$("$(git rev-parse --show-toplevel)"/scripts/shared_changes.sh ORIG_HEAD HEAD); then
+  echo ""
+  echo "$changes"
+  echo ""
+fi
+exit 0
