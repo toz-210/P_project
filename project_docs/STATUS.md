@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-02, Claude (Cowork 채팅, toz-210) — 2인 분담(퍼저 안 / 퍼저 밖)과 중간 평가 전 계획 추가
+마지막 갱신: 2026-12-02, Claude Code (toz-210) — 로그 필드 3개 구현, `eval/fixtures/` 제공
 
 ## 한 줄 요약
 
@@ -16,15 +16,14 @@ HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)�
 
 ## 지금 하고 있는 일
 
-- **A: 방법 2 구현 계획 수립 완료, 사용자 결정 대기.** 계획은 `project_docs/design_context_escalation.md`(초안)에 있음. 그 문서 맨 아래 "정해야 할 것" 4개(레벨 표, 결과 대기 중 재선택 금지, `context_level` 필드 추가, slice 크기 변경이 프롬프트 규칙에 걸리는지)에 답을 받으면 구현 시작
-- **분담 변경을 저장소에 반영하는 중.** `AGENTS.md`, `decisions.md`, `eval_tasks.md`, 이 파일을 고쳤고, `evaluation_metrics.md`도 작성함. 커밋, PR, 머지가 남음(이번 PR은 정우의 사전 동의 없이 머지하고, 이후 변경부터 동의를 받음)
+- **A: 방법 2 구현 계획 수립 완료, 사용자 결정 대기.** 계획은 `project_docs/design_context_escalation.md`(초안)에 있음. 그 문서 맨 아래 "정해야 할 것" 중 남은 3개(레벨 표, 결과 대기 중 재선택 금지, slice 크기 변경이 프롬프트 규칙에 걸리는지)에 답을 받으면 구현 시작. `context_level` 필드는 이번에 추가됨
 
 ## 다음 할 일
 
 중간 평가(12/7) 전:
 
-1. A: 분담·지표 PR 올리고 머지, 정우에게 `eval_tasks.md`와 `evaluation_metrics.md` 전달
-2. A: B가 바로 시작할 수 있게 `eval/fixtures/`에 예시 데이터 만들기(정상 호출, error, skip, defer가 든 `llm_calls.jsonl`, 작은 `queue/`, `fuzzer_stats`, `plot_data`)
+1. A: 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함) 전달
+2. A: `scripts/run_one.sh` 작성(`eval_tasks.md`의 "A가 먼저 제공해야 하는 것" 3번, `evaluation_metrics.md` 10.4절)
 3. A: 방법 2 구현(결정 4개를 받은 뒤), 테스트, 설계 문서 확정 (12/4)
 4. A: Linux에서 퍼저 전체 실행 1회, 실제 한도 초과 출력 형식 확인 (장비 확보 시, 12/5)
 5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
@@ -32,9 +31,9 @@ HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)�
 
 중간 평가 후:
 
-7. A: `log_format.md`에 `cache_write_tokens`, `cache_read_tokens` 추가(비용 계산식이 세 입력 토큰에 다른 단가를 쓰므로 합계만으로는 계산 불가). 인터페이스 변경이므로 결정 기록과 B 승인 필요
+7. A: `new_edges`를 실제로 채우기(현재 구현은 항상 `0`). 인터페이스 의미는 그대로라 형식 변경은 아님
 8. B: B1 로그 검증, B2 비용 계산 (12/8), B4 커버리지 측정, B5 실험 실행기 (12/9), B6 통계와 그래프 (12/10)
-9. `project_docs/evaluation_metrics.md`(확정)에 따라 `log_format.md`와 `llm_log.py`에 필드 3개 반영(7번과 함께), `scripts/run_one.sh` 작성. 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치는 원문 대조 필요
+9. `evaluation_metrics.md` 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치를 원문과 대조
 10. AFL++ 연결 가능성 짧게 확인(대상 하나로 agent sync가 되는지)
 
 ## 완료된 것
@@ -45,6 +44,8 @@ HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)�
 - 단위 테스트 22개(`python3 -m unittest discover hyllfuzz/agent/tests`), 실제 호출 1회, SIGTERM 종료 확인
 - 규칙은 `AGENTS.md`, push 전 결정 기록 확인(git 훅 + GitHub Actions), pull·세션 시작 때 새 결정 알림
 - PR #5로 전부 `main`에 머지(`a8b4021`)
+- 2인 분담·지표 확정(PR #7), 팀원 계정 추가(PR #8)
+- 로그 필드 3개(`cache_write_tokens`, `cache_read_tokens`, `context_level`) 구현, 단위 테스트 24개. `eval/fixtures/results/jq/smart/01/` 예시 데이터 제공
 
 ## 아직 정하지 않은 것
 
@@ -58,6 +59,12 @@ HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-02 · Claude Code (로그 필드, fixtures)
+- PR #7(분담·지표), #8(정우 계정 `HelloWorld978`) 머지. #8은 계정 이름만이라 승인 없이 예외로 머지
+- `evaluation_metrics.md` 10.1절의 필드 3개를 `llm_client.py`, `llm_log.py`, `prompt.py`, `log_format.md`, 테스트에 반영. `context_level`은 방법 2 전까지 항상 `null`
+- `eval/fixtures/results/jq/smart/01/` 작성: 12줄 로그(solved·unsolved·error·skip·defer), AFL 2.57b 형식 stats·plot_data, queue 10개, `run_meta.json`, `queue_times.tsv`. 기대 비용 0.027426달러를 README에 기록
+- 사용자 결정으로 정우의 승인 없이 머지(확정 기준의 구현과 첫 제공이라는 이유로 `decisions.md`에 기록)
 
 ### 2026-12-02 · Claude (Cowork 채팅)
 - 혼자 진행에서 2인 분담으로 다시 변경: 경계는 퍼저 안(A, `hyllfuzz/`)과 밖(B, `eval/`, `dashboard/`). `AGENTS.md`에 "역할 분담과 담당 폴더" 규칙 추가, `decisions.md`에 3줄 기록
