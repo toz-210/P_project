@@ -4,7 +4,8 @@
   "fuzzer": "smart",
   "rep": 1,
   "commit": "3091554d4079be77a636c57d67317f481361478f",
-  "base_fuzzer": "AFL 2.57b",
+  "base_fuzzer": "AFL++ 4.40c",
+  "cmplog": false,
   "model": "claude-sonnet-5-5",
   "methods": {
     "m1": false,

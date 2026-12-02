@@ -4,22 +4,22 @@ B의 스크립트와 대시보드를 실제 실행 없이 개발하고 테스트
 
 - 폴더 구조: `project_docs/evaluation_metrics.md` 10.2절 (`results/<target>/<fuzzer>/<rep>/`)
 - 로그 형식: `project_docs/log_format.md` (필드 17개, 2026-12-02 기준)
-- `fuzzer_stats`, `plot_data`, queue 파일 이름: 이 저장소의 AFL 2.57b(`hyllfuzz/afl-fuzz.c`)가 쓰는 형식 그대로
+- `fuzzer_stats`, `plot_data`, queue 파일 이름: 기반 퍼저 **AFL++ 4.40c**(`hyllfuzz/aflpp/build.sh`가 고정한 버전)가 쓰는 형식 그대로. AFL++ 소스(`src/afl-fuzz-stats.c`, `src/afl-fuzz-bitmap.c`)에서 확인함. 실제 실행 출력으로 다시 확인할 예정
 
 ## `results/jq/smart/01/`
 
-`smart` 퍼저로 jq를 2시간(7200초) 돌렸다고 가정한 실행입니다. 시작 시각은 `2026-12-02T12:00:00+09:00`(epoch `1796180400`)입니다. `run_meta.json`의 `methods`는 방법 2(문맥 확장)와 3(defer)이 켜진 구성입니다.
+`smart` 퍼저로 jq를 2시간(7200초) 돌렸다고 가정한 실행입니다. 시작 시각은 `2026-12-02T12:00:00+09:00`(epoch `1796180400`)입니다. `run_meta.json`의 `methods`는 방법 2(문맥 확장)와 3(defer)이 켜진 구성이고, 방법 1이 꺼져 있으므로 `cmplog`는 `false`입니다.
 
 | 파일 | 내용 |
 |---|---|
-| `run_meta.json` | 10.3절 형식 |
+| `run_meta.json` | 10.3절 형식(`base_fuzzer: "AFL++ 4.40c"`, `cmplog` 포함) |
 | `queue_times.tsv` | `master/queue/` 파일 이름과 수정 시각(epoch 초). 탭 구분, 첫 줄은 머리글 `name`, `mtime` |
-| `master/queue/` | 10개: 시드 2, AFL이 찾은 것 6, agent에서 가져온 것 2(`sync:agent`) |
-| `master/fuzzer_stats` | 실행이 끝난 시점의 값 |
-| `master/plot_data` | 10줄. 머리글의 `map_size` 열에는 AFL 2.57b 그대로 비트맵 커버리지(`1.45%`처럼 `%` 포함)가 들어 있음 |
+| `master/queue/` | 10개: 시드 2(`id:N,time:0,execs:0,orig:<이름>`), AFL++가 찾은 것 6(`id:N,src:M,time:<ms>,execs:<n>,op:...`), agent에서 가져온 것 2(`id:N,sync:agent,src:<agent 시드 번호>,+cov`, `time:` 없음) |
+| `master/fuzzer_stats` | 실행이 끝난 시점의 값. AFL++ 항목 이름(`last_find`, `corpus_count`, `corpus_found`, `corpus_imported`, `saved_crashes`, `edges_found` 등). `afl_version`은 `++4.40c` |
+| `master/plot_data` | 10줄, 15열. **첫 열 `relative_time`은 시작 후 지난 초**(epoch가 아님. 시각은 `fuzzer_stats`의 `start_time`을 더해 구함). 머리글의 `map_size` 열에는 AFL++ 그대로 비트맵 커버리지(`1.45%`처럼 `%` 포함)가 들어 있음 |
 | `agent/llm_calls.jsonl` | 12줄: 호출 10(solved 2, unsolved 4, error 4), defer 1, skip 1 |
 
-git은 파일 수정 시각을 보존하지 않으므로, queue 파일의 시각은 `queue_times.tsv`에서 읽어야 합니다(10.2절이 이 파일을 두는 이유와 같음).
+git은 파일 수정 시각을 보존하지 않으므로, queue 파일의 시각은 `queue_times.tsv`에서 읽어야 합니다(10.2절이 이 파일을 두는 이유와 같음). AFL++ 이름의 `time:`은 agent에서 가져온 항목에는 없으므로 시각 계산에 쓰지 않습니다.
 
 ### 시나리오 (roadblock별)
 
