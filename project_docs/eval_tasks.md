@@ -21,8 +21,8 @@
 | 파일 | 만드는 쪽 | 내용 |
 |---|---|---|
 | `<out>/agent/llm_calls.jsonl` | A | LLM 호출과 skip/defer 판단 기록. 형식은 `log_format.md`, 추가할 필드는 `evaluation_metrics.md` 10.1절 |
-| `<out>/master/queue/` | AFL | 퍼저가 보관한 시드. 파일의 수정 시각으로 시간별 커버리지를 계산 |
-| `<out>/master/fuzzer_stats`, `<out>/master/plot_data` | AFL | 실행 현황 |
+| `<out>/master/queue/` | AFL++ | 퍼저가 보관한 시드. 파일의 수정 시각으로 시간별 커버리지를 계산 |
+| `<out>/master/fuzzer_stats`, `<out>/master/plot_data` | AFL++ | 실행 현황. **형식은 AFL++ 기준**(AFL 2.57b와 항목 이름과 열이 다름). `eval/fixtures/`의 두 파일은 현재 AFL 2.57b 형식이며, A가 AFL++ 형식으로 교체할 예정. 그 전까지 대시보드는 `llm_calls.jsonl` 부분부터 만들고, 두 파일을 읽는 코드는 항목 이름을 한곳에 모아 두어 쉽게 바꿀 수 있게 함 |
 | `eval/fixtures/` | A가 처음 한 번 제공 | 위 파일들의 작은 예시. B는 이 데이터로 개발하고 테스트 |
 
 A가 먼저 제공해야 하는 것:
