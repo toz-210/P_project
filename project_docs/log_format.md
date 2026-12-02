@@ -1,0 +1,55 @@
+# llm_calls.jsonl 형식
+
+기준선(HyLLfuzz)과 Smart Fuzzer는 LLM 호출과 skip/defer 판단을 모두 같은 형식으로 `llm_calls.jsonl`에 기록한다. 두 퍼저의 LLM 비용과 효과를 이 파일로 비교한다.
+
+## 기본 규칙
+
+- 한 줄에 JSON 객체 하나를 쓴다(JSON Lines). 줄 사이에 빈 줄을 두지 않는다.
+- 한 줄을 쓴 직후 바로 flush 한다. 퍼저가 비정상 종료되더라도 그때까지의 기록은 남아야 한다.
+- 모든 레코드에 모든 필드를 넣는다. 값이 없는 필드는 생략하지 않고 `null` 또는 `0`으로 채운다(아래 표의 "값이 없을 때" 열 참고).
+- 실패한 호출도 `result: "error"`로 기록한다. 실패한 호출도 토큰을 쓰므로 비용 합계에 포함한다.
+- 금액(달러 등)은 저장하지 않는다. 비용은 `input_tokens`, `output_tokens`로 나중에 계산한다.
+
+## 필드
+
+| 필드 | 타입 | 설명 | 값이 없을 때 |
+|---|---|---|---|
+| `ts` | string | 기록한 시각, ISO-8601 (예: `2026-12-02T15:04:05.123+09:00`) | 항상 있음 |
+| `elapsed_sec` | number | 퍼저를 시작한 뒤 지난 시간(초) | 항상 있음 |
+| `run_id` | string | 실행 하나를 구분하는 ID. 한 실행 안의 모든 줄이 같은 값을 갖는다 | 항상 있음 |
+| `roadblock` | string | 대상 분기, `file:line` 형식 (예: `src/parser.c:412`) | 항상 있음 |
+| `decision` | string | `call` / `skip` / `defer` | 항상 있음 |
+| `reason` | string \| null | 결정한 이유: `stalled` / `input_independent` / `repeated_fail` | `null` |
+| `model` | string \| null | 호출한 모델 이름 | `call`이 아니면 `null` |
+| `input_tokens` | integer | 입력 토큰 수 | `0` |
+| `output_tokens` | integer | 출력 토큰 수 | `0` |
+| `prompt_lines` | integer | 프롬프트에 실제로 포함된 슬라이스 코드의 줄 수. 현재는 `sliced_code_lines`와 같은 값 | `0` |
+| `latency_sec` | number | 요청을 보낸 뒤 응답을 받을(또는 실패할) 때까지 걸린 시간(초) | `0` |
+| `wait_sec` | number | 호출 전에 기다린 시간(초). 한도 초과 뒤 대기하거나 재시도 전에 기다린 시간 | `0` |
+| `result` | string \| null | `solved` / `unsolved` / `error` | `call`이 아니면 `null` |
+| `new_edges` | integer | 이 호출로 만든 입력이 새로 찾은 edge 수 | `0` |
+
+## decision과 reason
+
+| decision | 뜻 | 보통 함께 쓰는 reason |
+|---|---|---|
+| `call` | LLM을 실제로 호출했다 | `stalled` (커버리지 정체 때문에 호출) |
+| `skip` | 이 roadblock에서 재시도 상한(5회)에 도달해 더 이상 호출하지 않는다 | `repeated_fail` |
+| `defer` | 입력과 무관한 분기라서 뒤로 미룬다. 제외하는 것이 아니라 순서만 늦춘다 | `input_independent` |
+
+`skip`과 `defer` 레코드는 LLM을 호출하지 않았으므로 `model`과 `result`는 `null`이고, 토큰·시간·`new_edges` 필드는 `0`이다.
+
+## result
+
+- `solved`: 생성한 입력이 대상 분기를 뒤집었다.
+- `unsolved`: 응답을 정상적으로 받아 입력을 만들었지만 분기를 뒤집지 못했다.
+- `error`: 빈 응답, 형식 오류, 타임아웃, 한도 초과 등으로 호출이 실패했다. 이때도 퍼저는 멈추지 않고 계속 실행되어야 한다.
+
+## 예시
+
+```json
+{"ts": "2026-12-02T15:04:05.123+09:00", "elapsed_sec": 3725.4, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:412", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2310, "output_tokens": 184, "prompt_lines": 20, "latency_sec": 11.8, "wait_sec": 0, "result": "solved", "new_edges": 7}
+{"ts": "2026-12-02T15:06:40.002+09:00", "elapsed_sec": 3880.3, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2410, "output_tokens": 0, "prompt_lines": 20, "latency_sec": 120.0, "wait_sec": 0, "result": "error", "new_edges": 0}
+{"ts": "2026-12-02T15:07:01.551+09:00", "elapsed_sec": 3901.8, "run_id": "jq-smart-01", "roadblock": "src/main.c:88", "decision": "defer", "reason": "input_independent", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0}
+{"ts": "2026-12-02T15:20:13.900+09:00", "elapsed_sec": 4694.2, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "skip", "reason": "repeated_fail", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0}
+```
