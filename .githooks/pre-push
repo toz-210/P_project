@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Shared pre-push hook (turned on by scripts/setup.sh): every pushed branch
+# must record its decisions. See scripts/check_decision_log.sh.
+
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_ref" in refs/heads/*) ;; *) continue ;; esac   # tags, deletes
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" = "$zero" ]; then
+    # New branch: compare with main.
+    base=$(git rev-parse -q --verify origin/main) || continue
+  else
+    base=$remote_sha
+  fi
+  scripts/check_decision_log.sh "$base..$local_sha" || status=1
+done
+exit $status

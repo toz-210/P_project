@@ -1,0 +1,22 @@
+name: decision-log
+
+# Same check as .githooks/pre-push, run on every pull request so a clone
+# without the hooks turned on is still caught.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check that decisions are recorded
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/check_decision_log.sh "$BASE_SHA..$HEAD_SHA"

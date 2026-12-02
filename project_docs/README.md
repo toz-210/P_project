@@ -1,0 +1,41 @@
+# 프로젝트 문서 안내
+
+팀이 공유하는 규칙과 문서는 모두 이 저장소에 있습니다. 어떤 계정, 어떤 AI 도구(Claude Code, Codex 등)를 쓰든 같은 파일을 봅니다. main에 머지된 내용이 팀의 공식 기준입니다.
+
+## 처음 시작할 때
+
+1. 저장소를 clone합니다: `git clone https://github.com/toz-210/P_project.git`
+2. 공용 git 훅을 켭니다(한 번만): `scripts/setup.sh`
+3. GitHub에서 저장소 **Watch → All Activity**를 켜면 push와 PR 알림을 받습니다.
+4. 작업을 시작하기 전에 `scripts/new_decisions.sh`로 팀원의 새 결정을 확인합니다. Claude Code는 세션을 시작할 때 자동으로 실행하고, Codex는 `AGENTS.md`의 지시에 따라 실행합니다.
+
+## 규칙 파일
+
+| 파일 | 내용 | 누가 읽나 |
+|---|---|---|
+| `AGENTS.md` | 프로젝트 목적, 구현 방법, 규칙, 결정 기록 방식, 계정 사용 원칙 | 모든 AI 도구(Codex는 직접, Claude Code는 `CLAUDE.md`를 거쳐) |
+| `CLAUDE.md` | `AGENTS.md`를 불러오고 Claude Code 전용 내용만 추가 | Claude Code |
+| `.github/pull_request_template.md` | PR 본문 양식("바뀐 결정" 칸 포함) | 사람, AI 모두 |
+
+규칙을 바꿀 때는 `AGENTS.md`를 고칩니다.
+
+## 문서
+
+| 문서 | 내용 | 언제 고치나 |
+|---|---|---|
+| [decisions.md](decisions.md) | 결정 기록. 맨 위 변경 이력 표에 날짜·작성자·항목·변경 내용·이유 | 무언가를 정하거나 바꿀 때마다 |
+| [design_llm_client.md](design_llm_client.md) | OpenAI 호출을 `claude -p`로 바꾼 설계와 구현 결과 | LLM 호출이나 기록 방식이 바뀔 때 |
+| [design_collaboration.md](design_collaboration.md) | 계정과 도구가 달라도 규칙과 문서를 공유하는 방식 | 공유 방식이 바뀔 때 |
+| [log_format.md](log_format.md) | `llm_calls.jsonl` 기록 형식 | 기록 필드가 바뀔 때 |
+| [prompt_flow.md](prompt_flow.md) | 원본 HyLLfuzz의 프롬프트 흐름 | 원본 분석 내용이 늘어날 때 |
+
+새 문서를 만들면 이 표에 한 줄을 추가합니다.
+
+## 확인 장치
+
+| 장치 | 하는 일 |
+|---|---|
+| `.githooks/pre-push` | push 전에 결정 기록 갱신 여부를 확인. 바뀐 결정이 없으면 커밋 메시지에 `No-Decision-Change: <이유>`가 있어야 통과 |
+| `.githooks/post-merge` | pull한 뒤 새로 들어온 결정을 터미널에 보여 줌 |
+| `scripts/new_decisions.sh` | main에 있지만 내 브랜치에는 없는 결정을 보여 줌 |
+| GitHub Actions `decision-log` | PR마다 pre-push와 같은 확인(훅을 안 켠 경우의 안전망) |
