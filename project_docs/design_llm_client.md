@@ -117,7 +117,7 @@ claude -p --output-format json --model sonnet \
 
 **쓰는 시점(A3로 바뀐 부분):** `error`는 호출 직후, `solved`/`unsolved`는 결과가 확정된 직후에 쓰고 바로 flush합니다. 그래서 파일 안의 줄 순서와 `ts` 순서가 다를 수 있습니다. 분석할 때는 `ts`로 정렬합니다.
 
-**대응 관계:** 시드 파일명의 번호 `id:N`이 대기 목록의 키입니다. AFL이 가져간 항목 이름 `sync:agent,src:N`의 `N`이 같은 번호이므로, 이 번호로 호출을 찾습니다. 원본은 조건당 호출 1회, 호출당 시드 1개(`prompting_times = 1`)라서 한 호출에 번호가 하나씩 대응합니다.
+**대응 관계:** 시드 파일명의 번호 `id:N`이 대기 목록의 키입니다. 퍼저가 가져간 항목 이름 `sync:agent,src:N`의 `N`이 같은 번호이므로, 이 번호로 호출을 찾습니다. AFL++는 `N`을 파일 이름에서 읽지 않고 agent queue의 파일을 순서대로 세어 매기므로, agent 시드 번호는 빠짐없이 연속이어야 합니다(지금 구현은 연속). AFL++는 이름 끝에 `,+cov`를 붙이기도 해서 `agent/afl_stats.py`가 두 형식을 모두 읽습니다. 원본은 조건당 호출 1회, 호출당 시드 1개(`prompting_times = 1`)라서 한 호출에 번호가 하나씩 대응합니다.
 
 ## 7. 원본과 달라지는 점
 
@@ -128,9 +128,9 @@ claude -p --output-format json --model sonnet \
 
 ## 8. 남은 문제와 주의점
 
-- **`new_edges`:** AFL 2.57b는 항목별 새 edge 수를 남기지 않습니다. `afl-showmap`을 AFL 빌드에 돌려 `fuzz_bitmap`과 비교하는 방법을 별도 작업으로 검토합니다.
+- **`new_edges`:** AFL++도 항목별 새 edge 수를 남기지 않습니다(이름의 `+cov`는 새 edge가 있었다는 표시뿐). AFL++의 `afl-showmap`을 AFL++ 빌드에 돌려 `fuzz_bitmap`과 비교하는 방법을 별도 작업으로 검토합니다.
 - **판정 기준:** `solved`는 "AFL이 새 커버리지로 받아들임"입니다. 목표 분기가 아닌 다른 곳에서 새 커버리지가 나와도 `solved`가 됩니다. 원본의 보상 기준과 같습니다.
-- **판정 지연:** AFL sync 주기에 `Cond_Tracker` 주기(180초)가 더해집니다. `llm_result_timeout_sec`(600초)는 이보다 충분히 길어야 합니다.
+- **판정 지연:** 퍼저의 sync 주기에 `Cond_Tracker` 주기(180초)가 더해집니다. `llm_result_timeout_sec`(600초)는 이보다 충분히 길어야 합니다. AFL++의 main 노드는 기본 10분마다만 sync하므로, `run.py`가 `AFL_SYNC_TIME=1`(30초)을 기본으로 설정합니다.
 - **종료 시점:** 실험이 끝날 때 아직 대기 중인 항목은 `unsolved`로 기록됩니다. 실제로는 "판정 전 종료"이므로, 분석할 때 마지막 10분의 `unsolved`는 따로 볼 필요가 있습니다.
 - **원본 버그(이번 작업 범위 밖):** `Agent.signal_handler`는 인자를 `self` 하나만 받아서, SIGINT가 오면 `TypeError`가 납니다. SIGTERM 처리를 추가할 때 같은 방식으로 함께 고칠지 정해야 합니다.
 - **CmpLog(미결 질문 C):** 이 작업과 별개로 남아 있습니다.

@@ -14,14 +14,17 @@ This is a modified copy of HyLLfuzz (Meng et al.). Never delete or alter `LICENS
 
 Paths in this file are relative to the repository root.
 
-- `hyllfuzz/`: the fuzzer itself (AFL sources plus the Python agent in `hyllfuzz/agent/`).
+- `hyllfuzz/`: the fuzzer itself: the Python agent in `hyllfuzz/agent/`, the launcher `hyllfuzz/run.py`, the AFL++ build script in `hyllfuzz/aflpp/`, and the original AFL 2.57b sources (kept for the auxiliary experiment).
+- `scripts/`: shared tooling, including `scripts/run_one.sh` (one experiment run) and `scripts/targets/<target>.env` (per-target paths).
 - `benchmark/`: Dockerfiles and scripts for the paper's benchmark subjects (`build_all.sh`, `run_all.sh`, `shared/`).
 - `project_docs/`: the team's own documents.
 - `README.md`, `LICENSE`: the artifact's top-level README and GPL-3.0 license.
 
 ## What this is
 
-HyLLfuzz is a hybrid fuzzer: stock AFL 2.x (the C sources directly under `hyllfuzz/`, `hyllfuzz/llvm_mode/`, `hyllfuzz/qemu_mode/`, etc., which are upstream Google AFL; see `hyllfuzz/README.md` and `hyllfuzz/docs/`) running next to a Python "agent" in `hyllfuzz/agent/`. When AFL hits a coverage plateau, the agent asks an LLM to write inputs that flip uncovered branches. Linux/x86-64 only: AutoTrace relies on e9patch and `readelf`, and the build scripts assume Linux paths.
+HyLLfuzz is a hybrid fuzzer: a greybox fuzzer running next to a Python "agent" in `hyllfuzz/agent/`. When the fuzzer hits a coverage plateau, the agent asks an LLM to write inputs that flip uncovered branches. Linux/x86-64 only: AutoTrace relies on e9patch and `readelf`, and the build scripts assume Linux paths.
+
+The base fuzzer of this project is **AFL++** (pinned release, built by `hyllfuzz/aflpp/build.sh`; see "기반 퍼저" below). The original HyLLfuzz ran on stock Google AFL 2.57b, whose C sources are still directly under `hyllfuzz/` (`hyllfuzz/llvm_mode/`, `hyllfuzz/qemu_mode/`, `hyllfuzz/README.md`, `hyllfuzz/docs/`); they are kept unchanged for the auxiliary AFL-vs-AFL++ experiment and as the reference for the original behaviour. The agent reads both fuzzers' output (`hyllfuzz/agent/afl_stats.py`).
 
 ## Build
 
@@ -29,39 +32,51 @@ Run these from `hyllfuzz/`:
 
 ```bash
 cd hyllfuzz
-make                                 # AFL core: afl-fuzz, afl-gcc, afl-showmap, ...
-make -C llvm_mode                    # afl-clang-fast / afl-clang-fast++ (the instrumentation the subjects use)
+cd aflpp && ./build.sh               # AFL++ (pinned tag/commit) -> aflpp/AFLplusplus/{afl-fuzz,afl-clang-fast,...}; needs LLVM >= 14
 cd agent/AutoBug && ./build.sh       # downloads/builds e9patch, compiles autotrace.c, then `make` -> ./autobug
 cd agent/AutoBug && make debug       # -O0 -g build of autobug
+make && make -C llvm_mode            # original AFL 2.57b, only for the auxiliary experiment
 ```
+
+`benchmark/jq/Dockerfile` builds all of this for jq (AFL++ with LLVM 14, AFL 2.57b with LLVM 12).
 
 `hyllfuzz/agent/AutoBug/Makefile` builds the bundled tree-sitter C parser (`parsers/`) and links it into `autobug`. The README in that directory gives a small smoke test: `./autobug test/ test.c:18`.
 
 LLM: the agent calls the Claude Code CLI (`claude -p --output-format json`, Sonnet) through `hyllfuzz/agent/llm_client.py`, so `claude` must be installed and logged in on the machine that runs the agent. No Python packages beyond the standard library are needed. Model, timeouts and the rate-limit cooldown are in `hyllfuzz/agent/globals.py`. `python3 hyllfuzz/agent/llm_client.py "<prompt>"` sends one prompt without the fuzzer. Every call is recorded in `<out>/agent/llm_calls.jsonl` (`project_docs/log_format.md`) by `hyllfuzz/agent/llm_log.py`.
 
-Tests: `python3 -m unittest discover hyllfuzz/agent/tests` (the CLI is faked; no real calls). There is no linter config.
+Tests: `python3 -m unittest discover hyllfuzz/agent/tests` (the CLI is faked; no real calls) and `python3 -m unittest discover scripts/tests` (`run_one.sh` with a fake `afl-fuzz`). There is no linter config.
 
-## Preparing a subject (two builds per target)
+## Preparing a subject (three builds per target)
 
-Each program under test is built twice. `hyllfuzz/build-subject.sh` has worked examples, with hard-coded paths you will need to change:
-1. An **AFL build** compiled with `afl-clang-fast`, which `afl-fuzz` runs.
-2. An **"-ori" build** compiled with `-O0 -g` (it needs `.debug_line`), then rewritten by `hyllfuzz/agent/AutoBug/AutoTrace instrument <binary>`, which writes `<basename>.autotrace` into `hyllfuzz/agent/AutoBug/`. The agent runs this binary to get line-level traces.
+Each program under test is built three times. `benchmark/jq/Dockerfile` is the worked example for AFL++; `hyllfuzz/build-subject.sh` has the original AFL 2.57b examples, with hard-coded paths you will need to change:
+1. An **AFL++ build** compiled with AFL++'s `afl-clang-fast`, which `afl-fuzz` runs.
+2. A **CmpLog build**: the same, compiled with `AFL_LLVM_CMPLOG=1`. `afl-fuzz -c <it>` uses it when CmpLog is on (`afl` group, and `smart` with method 1).
+3. An **"-ori" build** compiled with `-O0 -g` (it needs `.debug_line`), then rewritten by `hyllfuzz/agent/AutoBug/AutoTrace instrument <binary>`, which writes `<basename>.autotrace` into `hyllfuzz/agent/AutoBug/`. The agent runs this binary to get line-level traces.
+
+Write the paths into `scripts/targets/<target>.env` (see `jq.env`).
 
 ## Running
 
-Run from `hyllfuzz/`:
+For experiments, use the one-run command that the evaluation tools call (`project_docs/evaluation_metrics.md` 10.4):
+
+```bash
+scripts/run_one.sh <afl|hyllfuzz|smart> <target> <out_dir> <duration_sec> [--methods m1,m2,...]
+```
+
+It reads `scripts/targets/<target>.env`, picks CmpLog and the agent per group, stops everything after `<duration_sec>`, and writes `<out_dir>/run_meta.json`. Underneath it calls the launcher, which can also be run by hand from `hyllfuzz/`:
 
 ```bash
 cd hyllfuzz
-python3 run.py -i <seeds> -o <out> -n <name> -s <afl_binary> -b <autotrace_binary> \
-  -c <ori_source_dir> [-r="<args, @@ for file input>"] -f ./afl-fuzz -a ./agent/
+python3 run.py -i <seeds> -o <out> -n <name> -s <aflpp_binary> -b <autotrace_binary> \
+  -c <ori_source_dir> [-r="<args, @@ for file input>"] -f ./aflpp/AFLplusplus/afl-fuzz -a ./agent/ \
+  [--cmplog_binary <cmplog_binary>] [--run_id <id>] [--no_agent]
 ```
 
-`hyllfuzz/run-subject.sh` shows full invocations (it needs `SUBJECTS_DIR` and `HYLLFUZZ_DIR` set). `hyllfuzz/run.py` starts `afl-fuzz -M master -m none` and, 10 seconds later, `hyllfuzz/agent/main.py`.
+`hyllfuzz/run.py` starts `afl-fuzz -M master -m none [-c <cmplog>]` and, 10 seconds later, `hyllfuzz/agent/main.py` (not with `--no_agent`). It sets `AFL_SYNC_TIME=1` unless already set: AFL++ otherwise imports other instances' seeds only every 10 minutes, longer than the agent's 600-second result timeout. `hyllfuzz/run-subject.sh` shows the original AFL 2.57b invocations.
 
-## Architecture: how the agent and AFL interact
+## Architecture: how the agent and the fuzzer interact
 
-- **The two talk only through files, using AFL's standard sync mechanism.** The agent writes seeds to `<out>/agent/queue/` using AFL's naming (`id:NNNNNN,...`). AFL's normal `-M` sync then imports them as `sync:agent,src:NNNNNN` entries in `<out>/master/queue/`. The agent learns about plateaus by reading `last_path` from `<out>/master/fuzzer_stats`.
+- **The two talk only through files, using the fuzzer's standard sync mechanism.** The agent writes seeds to `<out>/agent/queue/` using AFL's naming (`id:NNNNNN,...`, consecutive ids). The fuzzer's `-M` sync then imports them as `sync:agent,src:NNNNNN` entries in `<out>/master/queue/` (AFL++ may append `,+cov`; AFL++ numbers `src` by counting the agent's files in order, so the ids must stay consecutive). The agent learns about plateaus from `last_find` (AFL++; `last_path` in AFL 2.57b) in `<out>/master/fuzzer_stats`. `hyllfuzz/agent/afl_stats.py` reads both formats.
 - **`hyllfuzz/agent/main.py`** runs two threads:
   - `seed_monitor` (every 180s) runs `task.Cond_Tracker`. For each new AFL queue entry, it runs the AutoTrace binary with `TRACE_DUMP=<file>`, calls `autobug get-branch <src_dir> <trace>`, which writes `BRANCH.dump` to the CWD with lines `cond_key covered/total`, and updates the global condition tables. If the entry came from the agent (`sync:agent`), the condition named in the original agent seed's filename gets a reward.
   - `plateau_monitor` runs `task.Cond_Solver` once no new path has appeared for `STUCK_THRESHOLD` seconds. It picks a partially covered condition and a seed that reaches it, then runs `autobug flip-branch <src_dir> <trace> --target <file:line> --coverage [..] --output SLICED_CODE.c --comments --window 10` to produce a code slice. `prompt.generate_input_to_cond` sends the slice plus the seed to the LLM and parses a `` ```my_answer: ...``` `` block (via `ast.literal_eval`) into a new seed.
@@ -74,9 +89,11 @@ python3 run.py -i <seeds> -o <out> -n <name> -s <afl_binary> -b <autotrace_binar
 HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발한다.
 
 ## 기반 퍼저
-- 기반 퍼저는 AFL++로 전환한다(2026-12-02 확정). 비교군 셋(`afl`, `hyllfuzz`, `smart`)을 모두 같은 AFL++ 빌드 위에서 돌린다. `hyllfuzz`는 CmpLog를 끄고, `smart`는 방법 1로 CmpLog를 켠다.
-- 전환 작업이 끝나기 전까지 이 저장소의 코드는 원본 그대로 AFL 2.57b다(위 "What this is"와 "Build"는 현재 코드 기준). 전환 작업은 A의 담당이며 Linux/x86-64 환경이 필요하다.
-- 방법 2, 3, 4의 agent 코드는 퍼저와 파일로만 연결되므로 전환 전에 먼저 구현해도 된다.
+- 기반 퍼저는 AFL++다(2026-12-02 확정). 버전은 `hyllfuzz/aflpp/build.sh`가 고정한 **v4.40c**이고, 비교군 셋(`afl`, `hyllfuzz`, `smart`)을 모두 이 빌드 위에서 돌린다. `afl`은 CmpLog를 켜고 agent 없이, `hyllfuzz`는 CmpLog를 끄고 원본 agent로, `smart`는 방법 1이 켜지면 CmpLog를 켠다. 실행은 `scripts/run_one.sh`로 한다.
+- 담당 간 인터페이스의 `fuzzer_stats`, `plot_data`, queue 파일 이름은 AFL++ 형식을 기준으로 한다(`project_docs/eval_tasks.md`, `eval/fixtures/README.md`).
+- 원본 AFL 2.57b 소스(`hyllfuzz/` 바로 아래)는 지우지 않고 보조 실험(HyLLfuzz+AFL 대 HyLLfuzz+AFL++)과 원본 동작 확인에만 쓴다. agent는 두 퍼저의 출력을 모두 읽는다.
+- AFL++ 버전을 바꾸면 출력 형식이 달라질 수 있으므로 `decisions.md`에 기록하고 상대 담당의 승인을 받는다.
+- 코드는 AFL++에 맞췄지만 Linux에서 실제로 돌려 확인하는 일이 남아 있다(`STATUS.md`).
 
 ## 구현할 방법 (각각 설정으로 켜고 끌 수 있어야 함)
 1. 단계적 호출: 비용이 없는 방법으로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달. 기반 퍼저를 AFL++로 전환하고 CmpLog를 1단계로 쓴다(2026-12-02 확정). slice의 상수를 사전처럼 넣어 보는 단계는 쓰지 않는다.

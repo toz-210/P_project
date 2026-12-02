@@ -6,11 +6,11 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-02, Claude Code (toz-210) — 로그 필드 3개 구현, `eval/fixtures/` 제공
+마지막 갱신: 2026-12-02, Claude Code (toz-210) — 코드·문서·인터페이스를 AFL++ 기준으로 전환, `scripts/run_one.sh` 작성
 
 ## 한 줄 요약
 
-HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **기반 퍼저는 AFL++로 전환하기로 확정**했고(비교군 셋 모두 AFL++), 전환 작업 전까지 저장소의 코드는 원본 그대로 AFL 2.57b입니다. **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **기반 퍼저는 AFL++ v4.40c**이고(비교군 셋 모두), 코드와 문서를 AFL++ 기준으로 바꿨습니다. Linux에서 실제로 돌려 확인하는 일이 남아 있습니다. **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
 
 담당은 둘로 나눕니다(2026-12-02 확정, 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
@@ -22,8 +22,8 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 중간 평가(12/7) 전:
 
-1. A: 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함) 전달
-2. A: `scripts/run_one.sh` 작성(`eval_tasks.md`의 "A가 먼저 제공해야 하는 것" 3번, `evaluation_metrics.md` 10.4절)
+1. A: AFL++ 전환 PR을 정우가 승인하면 머지. 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(AFL++ 형식, 기대값 포함) 전달
+2. A, B: 분담을 정우와 직접 맞추기(보고서 7절은 방법별 분담, 저장소는 퍼저 안/밖 분담)
 3. A: 방법 2 구현(결정 4개를 받은 뒤), 테스트, 설계 문서 확정 (12/4)
 4. A: Linux에서 퍼저 전체 실행 1회, 실제 한도 초과 출력 형식 확인 (장비 확보 시, 12/5)
 5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
@@ -34,7 +34,8 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 7. A: `new_edges`를 실제로 채우기(현재 구현은 항상 `0`). 인터페이스 의미는 그대로라 형식 변경은 아님
 8. B: B1 로그 검증, B2 비용 계산 (12/8), B4 커버리지 측정, B5 실험 실행기 (12/9), B6 통계와 그래프 (12/10)
 9. `evaluation_metrics.md` 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치를 원문과 대조
-10. A: **AFL++ 전환**(Linux/x86-64 필요). 순서: 대상 하나(jq)를 AFL++로 빌드 → agent의 `last_path` 읽기를 AFL++의 항목 이름에 맞춤 → `agent/queue/`의 시드를 AFL++가 가져가는지 확인 → CmpLog 켜고 끄는 옵션을 `run.py`에 추가 → `eval/fixtures/`의 `fuzzer_stats`, `plot_data`를 실제 AFL++ 출력 형식으로 교체하고 B에게 알림
+10. A: **AFL++ 실제 실행 확인**(Linux/x86-64 필요). `benchmark/jq/Dockerfile`로 빌드 → `scripts/run_one.sh afl|hyllfuzz|smart jq ...`를 짧게 실행 → agent 시드가 30초 안에 `sync:agent`로 들어오는지, `last_find`로 정체를 판단하는지 확인 → 실제 `fuzzer_stats`, `plot_data`, queue 이름이 fixtures와 다르면 고치고 B에게 알림
+11. A: 나머지 13개 대상의 Dockerfile을 AFL++ 빌드 3개로 바꾸기(실험 대상이 정해진 뒤 필요한 것만). `benchmark/shared/run_fuzzer.sh`와 `run_all.sh`는 아직 원본(AFL 2.57b, OpenAI) 그대로
 
 ## 완료된 것
 
@@ -45,7 +46,8 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - 규칙은 `AGENTS.md`, push 전 결정 기록 확인(git 훅 + GitHub Actions), pull·세션 시작 때 새 결정 알림
 - PR #5로 전부 `main`에 머지(`a8b4021`)
 - 2인 분담·지표 확정(PR #7), 팀원 계정 추가(PR #8)
-- 로그 필드 3개(`cache_write_tokens`, `cache_read_tokens`, `context_level`) 구현, 단위 테스트 24개. `eval/fixtures/results/jq/smart/01/` 예시 데이터 제공
+- 로그 필드 3개(`cache_write_tokens`, `cache_read_tokens`, `context_level`) 구현. `eval/fixtures/results/jq/smart/01/` 예시 데이터 제공
+- 기반 퍼저 AFL++ 확정(PR #10). AFL++ v4.40c 빌드 스크립트, agent의 AFL++ 출력 읽기, `run.py`의 CmpLog·`--no_agent`·`--run_id`·sync 주기, `scripts/run_one.sh`, jq Dockerfile, fixtures AFL++ 형식. 테스트: agent 32개, `run_one.sh` 7개(가짜 퍼저)
 
 ## 아직 정하지 않은 것
 
@@ -59,6 +61,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-02 · Claude Code (AFL++ 전환)
+- PR #10(기반 퍼저 AFL++ 확정) 머지, 빠졌던 fixtures `llm_calls.jsonl` 추가
+- AFL++ v4.40c 소스에서 형식 확인: `last_find`, `plot_data` 첫 열이 상대 시간, queue 이름에 `time:`, main 노드 sync가 기본 10분 → `AFL_SYNC_TIME=1`
+- 코드: `aflpp/build.sh`, `agent/afl_stats.py`(두 형식 읽기), `run.py`(CmpLog, `--no_agent`, `--run_id`), `scripts/run_one.sh`, `scripts/targets/jq.env`, jq Dockerfile
+- 문서: `AGENTS.md`, `log_format.md`, `design_llm_client.md`, `evaluation_metrics.md`, `eval_tasks.md`, fixtures. 인터페이스 변경이라 정우 승인 후 머지하기로 함
 
 ### 2026-12-02 · Claude (Cowork 채팅, 기반 퍼저 정정)
 - 기반 퍼저를 **AFL++로 확정**(단계적 전환에서 변경). `AGENTS.md`에 "기반 퍼저" 절 추가, 방법 1은 CmpLog로 고정하고 slice 사전 단계는 쓰지 않음

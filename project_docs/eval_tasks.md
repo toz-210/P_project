@@ -22,14 +22,14 @@
 |---|---|---|
 | `<out>/agent/llm_calls.jsonl` | A | LLM 호출과 skip/defer 판단 기록. 형식은 `log_format.md`, 추가할 필드는 `evaluation_metrics.md` 10.1절 |
 | `<out>/master/queue/` | AFL++ | 퍼저가 보관한 시드. 파일의 수정 시각으로 시간별 커버리지를 계산 |
-| `<out>/master/fuzzer_stats`, `<out>/master/plot_data` | AFL++ | 실행 현황. **형식은 AFL++ 기준**(AFL 2.57b와 항목 이름과 열이 다름). `eval/fixtures/`의 두 파일은 현재 AFL 2.57b 형식이며, A가 AFL++ 형식으로 교체할 예정. 그 전까지 대시보드는 `llm_calls.jsonl` 부분부터 만들고, 두 파일을 읽는 코드는 항목 이름을 한곳에 모아 두어 쉽게 바꿀 수 있게 함 |
+| `<out>/master/fuzzer_stats`, `<out>/master/plot_data` | AFL++ | 실행 현황. **형식은 AFL++ 4.40c 기준**(AFL 2.57b와 항목 이름과 열이 다름. `plot_data`의 첫 열은 시작 후 지난 초). `eval/fixtures/`는 AFL++ 형식이며 소스에서 확인한 형식이라, 실제 실행 출력과 다른 점이 나오면 A가 고치고 알림. 두 파일을 읽는 코드는 항목 이름을 한곳에 모아 둠 |
 | `eval/fixtures/` | A가 처음 한 번 제공 | 위 파일들의 작은 예시. B는 이 데이터로 개발하고 테스트 |
 
 A가 먼저 제공해야 하는 것:
 
-1. `log_format.md`에 `cache_write_tokens`, `cache_read_tokens` 필드 추가(비용 계산식에 필요)
-2. `eval/fixtures/`에 예시 데이터(정상 호출, error, skip, defer가 모두 포함된 `llm_calls.jsonl`과 작은 `queue/` 폴더)
-3. 퍼저 1회를 실행하는 명령 하나(대상, 출력 폴더, 실행 시간을 인자로 받음). B의 실험 실행기는 이 명령만 호출
+1. `log_format.md`에 `cache_write_tokens`, `cache_read_tokens` 필드 추가(비용 계산식에 필요) → 제공함(PR #9)
+2. `eval/fixtures/`에 예시 데이터(정상 호출, error, skip, defer가 모두 포함된 `llm_calls.jsonl`과 작은 `queue/` 폴더) → 제공함(PR #9), AFL++ 형식으로 교체함
+3. 퍼저 1회를 실행하는 명령 하나(대상, 출력 폴더, 실행 시간을 인자로 받음). B의 실험 실행기는 이 명령만 호출 → `scripts/run_one.sh`(`evaluation_metrics.md` 10.4절). 가짜 퍼저로만 확인했고 Linux 실제 실행은 남음
 
 ## B의 작업 목록
 

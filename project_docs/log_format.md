@@ -7,7 +7,7 @@
 - 한 줄에 JSON 객체 하나를 쓴다(JSON Lines). 줄 사이에 빈 줄을 두지 않는다.
 - 레코드의 결과가 확정된 직후 한 줄을 쓰고 바로 flush 한다. 퍼저가 비정상 종료되더라도 그때까지의 기록은 남아야 한다.
   - `error`, `skip`, `defer`는 판단한 즉시 쓴다.
-  - `solved`/`unsolved`는 AFL이 생성 입력을 가져가거나(`solved`) 결과 대기 시간이 지난 뒤(`unsolved`) 쓴다. 그래서 파일 안의 줄 순서와 `ts` 순서가 다를 수 있으니, 분석할 때는 `ts`로 정렬한다.
+  - `solved`/`unsolved`는 퍼저(AFL++)가 생성 입력을 가져가거나(`solved`) 결과 대기 시간이 지난 뒤(`unsolved`) 쓴다. 그래서 파일 안의 줄 순서와 `ts` 순서가 다를 수 있으니, 분석할 때는 `ts`로 정렬한다.
 - 모든 레코드에 모든 필드를 넣는다. 값이 없는 필드는 생략하지 않고 `null` 또는 `0`으로 채운다(아래 표의 "값이 없을 때" 열 참고).
 - 실패한 호출도 `result: "error"`로 기록한다. 실패한 호출도 토큰을 쓰므로 비용 합계에 포함한다.
 - 금액(달러 등)은 저장하지 않는다. 비용은 토큰 필드(`input_tokens`의 내역인 `cache_write_tokens`, `cache_read_tokens`와 `output_tokens`)로 나중에 계산한다.
@@ -49,8 +49,8 @@
 
 ## result
 
-- `solved`: 생성한 입력을 AFL이 새 커버리지로 받아들였다(`master/queue`에 `sync:agent,src:<번호>`로 들어옴). 원본 HyLLfuzz의 보상 기준과 같다.
-- `unsolved`: 응답을 정상적으로 받아 입력을 만들었지만, 결과 대기 시간(기본 600초) 안에 AFL이 받아들이지 않았다. 퍼저가 그 전에 종료돼도 `unsolved`로 기록한다.
+- `solved`: 생성한 입력을 퍼저(AFL++)가 새 커버리지로 받아들였다(`master/queue`에 `sync:agent,src:<번호>`로 들어옴. AFL++는 뒤에 `,+cov`를 붙이기도 함). 원본 HyLLfuzz의 보상 기준과 같다.
+- `unsolved`: 응답을 정상적으로 받아 입력을 만들었지만, 결과 대기 시간(기본 600초) 안에 퍼저가 받아들이지 않았다. 퍼저가 그 전에 종료돼도 `unsolved`로 기록한다.
 - `error`: 빈 응답, 형식 오류, 타임아웃, 한도 초과 등으로 호출이 실패했다. 이때도 퍼저는 멈추지 않고 계속 실행되어야 한다.
 
 ## 예시
@@ -69,3 +69,4 @@
 | 2026-12-02 | flush 시점을 "결과 확정 직후"로, `ts`를 "호출이 끝난 시각"으로 바꿈. `solved`/`unsolved` 판정 기준을 AFL 수용 여부로 정함 | 결정 A3 (`decisions.md`) |
 | 2026-12-02 | `input_tokens`를 세 입력 토큰 값의 합으로 정함 | 결정 B1 (`decisions.md`) |
 | 2026-12-02 | `cache_write_tokens`, `cache_read_tokens`, `context_level`을 표 끝에 추가. 기존 필드는 그대로 | `evaluation_metrics.md` 10.1절. 비용 계산식이 입력 종류마다 단가가 달라 내역이 필요하고, 방법 2의 부작용을 레벨별로 보기 위해 |
+| 2026-12-02 | 기반 퍼저를 AFL++로 바꿈. 필드는 그대로이고, `solved` 판정에 쓰는 queue 이름에 AFL++의 `,+cov`가 붙을 수 있음을 적음 | 결정 C(AFL++ 확정) |

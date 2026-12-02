@@ -78,7 +78,7 @@
 | P5 | roadblock당 시도 횟수 분포 | 해결된 roadblock이 몇 번째 호출에서 해결되었는지 | [확인] HyLLfuzz: 해결 가능한 roadblock의 94%가 5회 미만에 해결. 방법 2의 상한 5회의 근거 |
 | P6 | 고유 크래시 수 (보조) | 중복 제거 기준을 명시하고 집계 | Klees et al.은 버그 수를 1차로 권고하지만, 4주 실험에서는 0건일 가능성이 높아 보조로 둠 |
 
-**roadblock 해결 판정은 결정 A3을 유지합니다.** LLM이 만든 입력을 AFL이 600초 안에 새 커버리지로 받아들이면 `solved`입니다. [확인] HyLLfuzz도 생성한 입력을 따로 검증하지 않고 퍼저가 실행해서 새 분기를 덮으면 보관하는 방식으로 판정하므로, 기준선과 같은 기준입니다. 초안이 제안한 gcovr 판정은 roadblock 단위로는 쓰지 않고, gcovr는 최종 성과(P1)를 독립적으로 재는 데 씁니다. 따라서 "해결했다고 기록했지만 실제 커버리지는 늘지 않은" 경우는 P1에서 드러납니다.
+**roadblock 해결 판정은 결정 A3을 유지합니다.** LLM이 만든 입력을 퍼저(AFL++)가 600초 안에 새 커버리지로 받아들이면 `solved`입니다. [확인] HyLLfuzz도 생성한 입력을 따로 검증하지 않고 퍼저가 실행해서 새 분기를 덮으면 보관하는 방식으로 판정하므로, 기준선과 같은 기준입니다. 초안이 제안한 gcovr 판정은 roadblock 단위로는 쓰지 않고, gcovr는 최종 성과(P1)를 독립적으로 재는 데 씁니다. 따라서 "해결했다고 기록했지만 실제 커버리지는 늘지 않은" 경우는 P1에서 드러납니다.
 
 ## 5. 비용과 성능을 함께 보는 지표
 
@@ -153,6 +153,7 @@ results/<target>/<fuzzer>/<rep>/        예: results/jq/smart/01/
 
 - `queue_times.tsv`: 실행이 끝난 직후 실험 실행기가 `master/queue/`의 각 파일 이름과 수정 시각(epoch 초)을 기록합니다. 결과를 복사하면 파일의 수정 시각이 바뀌어 시간별 커버리지를 계산할 수 없게 되기 때문입니다. AFL++는 queue 파일 이름에 `time:`을 넣지만, 퍼저 버전과 무관하게 같은 방식으로 읽을 수 있도록 이 파일을 기준으로 삼습니다.
 - 결과를 옮길 때는 수정 시각을 보존하는 방법(`cp -a`, `tar`)을 씁니다.
+- `master/` 아래 파일의 형식은 AFL++ 4.40c 기준입니다. `plot_data`의 첫 열은 시작 후 지난 초(`relative_time`)이고, `fuzzer_stats`의 항목 이름은 `last_find`, `corpus_count` 등입니다. 예시와 설명은 `eval/fixtures/README.md`에 있습니다.
 
 ### 10.3 `run_meta.json`
 
@@ -175,6 +176,7 @@ scripts/run_one.sh <fuzzer> <target> <out_dir> <duration_sec> [--methods m1,m2,.
 - `<fuzzer>`는 `afl`, `hyllfuzz`, `smart` 중 하나입니다.
 - 정해진 시간이 지나면 퍼저와 agent를 종료하고, `run_meta.json`을 `<out_dir>`에 씁니다.
 - 실패하면 0이 아닌 종료 코드를 돌려주고, 그때까지의 출력은 지우지 않습니다.
+- 구현: `scripts/run_one.sh`. 대상별 경로는 `scripts/targets/<target>.env`에 둡니다. `afl`은 CmpLog를 켜고 agent 없이, `hyllfuzz`는 CmpLog를 끄고, `smart`는 `--methods`(기본 `m1,m2,m3,m4`)에 `m1`이 있으면 CmpLog를 켭니다. `run_id`는 `<target>-<fuzzer>-<out_dir의 마지막 이름>`입니다. 인자가 잘못되면 종료 코드 2, 퍼저가 시간 전에 멈추면 1입니다.
 
 ## 11. 실험 규모
 
@@ -193,7 +195,7 @@ HyLLfuzz의 24시간 × 10회 × 14개 대상은 구독 한도와 일정상 불�
 
 | 항목 | 평가 설계 보고서 초안 | 이 문서 | 사유 |
 |---|---|---|---|
-| roadblock 해결 판정 | gcovr | AFL 수용 여부(A3) | 기준선 논문과 같은 판정. gcovr는 P1에 사용 |
+| roadblock 해결 판정 | gcovr | 퍼저(AFL++) 수용 여부(A3) | 기준선 논문과 같은 판정. gcovr는 P1에 사용 |
 | 로그 형식 | 새 형식 | `log_format.md`에 필드 3개만 추가 | 이미 구현된 형식을 유지 |
 | 금액 저장 | 로그에 저장 | 저장하지 않고 분석 때 계산 | 단가가 바뀌어도 로그를 다시 만들 필요가 없음 |
 | 실험 규모 | 24시간, 5~10회 | 6시간, 5회(예비 실행 결과에 따라 11절의 순서로 축소) | 구독 한도와 일정 |
