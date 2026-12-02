@@ -21,7 +21,7 @@
 | `elapsed_sec` | number | 퍼저를 시작한 뒤 `ts`까지 지난 시간(초) | 항상 있음 |
 | `run_id` | string | 실행 하나를 구분하는 ID. 한 실행 안의 모든 줄이 같은 값을 갖는다 | 항상 있음 |
 | `roadblock` | string | 대상 분기, `file:line` 형식 (예: `src/parser.c:412`) | 항상 있음 |
-| `decision` | string | `call` / `skip` / `defer` | 항상 있음 |
+| `decision` | string | `call` / `dict` / `skip` / `defer` | 항상 있음 |
 | `reason` | string \| null | 결정한 이유: `stalled` / `input_independent` / `repeated_fail` | `null` |
 | `model` | string \| null | 호출한 모델 이름 | `call`이 아니면 `null` |
 | `input_tokens` | integer | 입력 토큰 수. `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`의 합 | `0` |
@@ -44,6 +44,9 @@
 | `call` | LLM을 실제로 호출했다 | `stalled` (커버리지 정체 때문에 호출) |
 | `skip` | 이 roadblock에서 재시도 상한(5회)에 도달해 더 이상 호출하지 않는다 | `repeated_fail` |
 | `defer` | 입력과 무관한 분기라서 뒤로 미룬다. 제외하는 것이 아니라 순서만 늦춘다 | `input_independent` |
+| `dict` | 방법 1의 사전 단계를 시도했다. LLM을 부르지 않고 slice의 상수로 만든 입력을 실행해 봤다(roadblock당 한 번, 한 줄) | `stalled` |
+
+`dict` 레코드는 LLM을 호출하지 않았으므로 `model`, `context_level`은 `null`이고, 토큰·시간·`new_edges` 필드는 `0`이다. `result`는 `call`과 같은 기준이다. 분기를 뒤집는 입력을 찾으면 agent queue에 넣고, AFL이 결과 대기 시간 안에 가져가면 `solved`, 아니면 `unsolved`다. 찾지 못하면 바로 `unsolved`로 쓰고, 이어서 같은 roadblock에 `call` 줄이 나올 수 있다. 비용과 호출 수는 `call` 줄만 세고, 해결한 roadblock은 `call`과 `dict`의 `solved`를 모두 센다.
 
 `skip`과 `defer` 레코드는 LLM을 호출하지 않았으므로 `model`, `result`, `context_level`은 `null`이고, 토큰·시간·`new_edges` 필드는 `0`이다.
 
@@ -58,6 +61,7 @@
 ```json
 {"ts": "2026-12-02T15:04:05.123+09:00", "elapsed_sec": 3725.4, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:412", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2310, "output_tokens": 184, "prompt_lines": 20, "latency_sec": 11.8, "wait_sec": 0, "result": "solved", "new_edges": 7, "cache_write_tokens": 2010, "cache_read_tokens": 0, "context_level": null}
 {"ts": "2026-12-02T15:06:40.002+09:00", "elapsed_sec": 3880.3, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2410, "output_tokens": 0, "prompt_lines": 20, "latency_sec": 120.0, "wait_sec": 0, "result": "error", "new_edges": 0, "cache_write_tokens": 0, "cache_read_tokens": 2400, "context_level": null}
+{"ts": "2026-12-02T15:06:52.010+09:00", "elapsed_sec": 3892.3, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:610", "decision": "dict", "reason": "stalled", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": "solved", "new_edges": 0, "cache_write_tokens": 0, "cache_read_tokens": 0, "context_level": null}
 {"ts": "2026-12-02T15:07:01.551+09:00", "elapsed_sec": 3901.8, "run_id": "jq-smart-01", "roadblock": "src/main.c:88", "decision": "defer", "reason": "input_independent", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0, "cache_write_tokens": 0, "cache_read_tokens": 0, "context_level": null}
 {"ts": "2026-12-02T15:20:13.900+09:00", "elapsed_sec": 4694.2, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "skip", "reason": "repeated_fail", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0, "cache_write_tokens": 0, "cache_read_tokens": 0, "context_level": null}
 ```
@@ -69,3 +73,4 @@
 | 2026-12-02 | flush 시점을 "결과 확정 직후"로, `ts`를 "호출이 끝난 시각"으로 바꿈. `solved`/`unsolved` 판정 기준을 AFL 수용 여부로 정함 | 결정 A3 (`decisions.md`) |
 | 2026-12-02 | `input_tokens`를 세 입력 토큰 값의 합으로 정함 | 결정 B1 (`decisions.md`) |
 | 2026-12-02 | `cache_write_tokens`, `cache_read_tokens`, `context_level`을 표 끝에 추가. 기존 필드는 그대로 | `evaluation_metrics.md` 10.1절. 비용 계산식이 입력 종류마다 단가가 달라 내역이 필요하고, 방법 2의 부작용을 레벨별로 보기 위해 |
+| 2026-12-03 | `decision`에 `dict` 추가. 필드는 그대로 | 방법 1(사전 단계)이 LLM 없이 푼 roadblock을 세기 위해(`design_dictionary_stage.md`) |

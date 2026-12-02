@@ -4,6 +4,7 @@ Task to process a single input, including slicing, prompting, and generating new
 import os
 import globals
 import llm_log
+import dict_stage
 import input_probe
 import prompt
 import roadblock_state
@@ -226,9 +227,13 @@ class Cond_Solver:
         # Original design: model the conditon selection as a multi-armed bandit problem.
         # However, as there are so many conditions, adjusting the probability for each arm is time-consuming.
         # Therefore, we use a simple random selection for now. We will introduce some smart selection strategies in the future.
+        excluded = set(excluded or ())
+        if dict_stage.enabled():
+            # method 1: a dictionary seed is waiting for AFL's verdict
+            excluded |= dict_stage.excluded()
         if input_probe.enabled():
             cond = globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR,
-                                                   excluded=set(excluded or ()) | input_probe.deferred())
+                                                   excluded=excluded | input_probe.deferred())
             if cond is not None:
                 return cond
         return globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR,
@@ -244,6 +249,34 @@ class Cond_Solver:
         seed_path = utils.retrive_seed(int(seed_id), globals.fuzzer_seed_queue)
         return input_probe.check(cond_key, seed_path, self.analyzer, self.source_code_dir,
                                  self.subject, self.args)
+
+    def try_dictionary(self, cond_key: str, branch: list, seed_id) -> bool:
+        """
+        Method 1: the no-cost stage, once per roadblock, before its first LLM
+        call. True if a candidate that flips the branch was queued (the caller
+        ends the round without calling the LLM).
+        """
+        if not dict_stage.enabled() or dict_stage.is_tried(cond_key):
+            return False
+        execution_trace, seed_path = self.collect_trace(int(seed_id))
+        if execution_trace is None:
+            return False
+        # the original slice (window 10 with declarations), whatever method 2 uses
+        sliced_code_path = self.slice_code(execution_trace, cond_key, branch)
+        if sliced_code_path is None:
+            return False
+        with open(sliced_code_path, "r", errors="replace") as f:
+            slice_text = f.read()
+        with globals.cond_status_lock:
+            covered = {int(k) for k in globals.cond_status.get(cond_key, {}) if k.isdigit()}
+        solving_target = cond_key.replace("/", "+") + "," + "-".join(map(str, branch))
+
+        def save_seed(data: bytes) -> int:
+            seed_number = globals.current_agent_input_id
+            prompt.save_input_to_agent_queue(data, solving_target)
+            return seed_number
+        return dict_stage.run_stage(cond_key, seed_path, slice_text, covered, self.analyzer,
+                                    self.source_code_dir, self.subject, self.args, save_seed)
 
     def select_seed(self, cond_key: str, excluded_seeds: set) -> tuple:
         """
@@ -278,6 +311,9 @@ class Cond_Solver:
                 break
             excluded_seeds.add(seed_id)
             if self.defer_if_input_independent(cond, seed_id):
+                return
+            if self.try_dictionary(cond, branch, seed_id):
+                globals.update_cond_interestingness(cond, -1)
                 return
             attempt = roadblock_state.Attempt(cond)
             if self.solve_cond(cond, branch, int(seed_id), attempt):
@@ -333,6 +369,9 @@ class Cond_Solver:
                     break
                 excluded_seeds.add(seed_id)
                 if self.defer_if_input_independent(cond, seed_id):
+                    return
+                if self.try_dictionary(cond, branch, seed_id):
+                    globals.update_cond_interestingness(cond, -1)
                     return
                 if self.solve_cond(cond, branch, int(seed_id)):
                     reward = -1

@@ -6,26 +6,26 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-03, Claude Code (toz-210) — 방법 3 구현
+마지막 갱신: 2026-12-03, Claude Code (toz-210) — 방법 1 구현(정우 승인 대기)
 
 ## 한 줄 요약
 
-HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업, 방법 2(최소 문맥에서 확장, 5회 상한), 방법 3(입력과 무관한 분기 미루기)까지 끝났고, 다음은 방법 1(정우 승인 대기)·4와 Linux 실제 실행입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업, 방법 2(최소 문맥에서 확장, 5회 상한), 방법 3(입력과 무관한 분기 미루기)까지 끝났고, 방법 1(사전 단계)은 구현 후 정우 승인 대기입니다. 다음은 방법 4와 Linux 실제 실행입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
 
 담당은 둘로 나눕니다(2026-12-02 확정, 2026-12-03 정우 합의. 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
 ## 지금 하고 있는 일
 
-- **A: 방법 3 구현 완료**(`agent/input_probe.py`, 테스트 14개 추가, 전체 54개 통과). 방법 2·3 모두 실제 퍼저로는 아직 안 돌려 봄
-- **A: 방법 1 구현 예정.** 로그에 `decision: "dict"`를 추가해야 해서 정우 승인 대기(원영이 메시지 전달)
+- **A: 방법 1 구현 완료, PR은 정우 승인 대기**(`decision: "dict"` 추가가 인터페이스 변경). `agent/dict_stage.py`, 효과 상한 측정 도구 `agent/tools/dict_upper_bound.py`, 테스트 15개 추가(전체 69개 통과)
+- 방법 1·2·3 모두 실제 퍼저로는 아직 안 돌려 봄
 
 ## 다음 할 일
 
 중간 평가(12/7) 전:
 
 2. A: 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함), `scripts/run_one.sh` 전달
-3. A: 방법 1 구현(정우 승인 후 머지), 방법 4 설계(프롬프트 문구 변경 허락, 로그·호출 수 정의 합의 필요)
-4. A: Linux에서 퍼저 전체 실행 1회(`run_one.sh`로 `hyllfuzz`, `smart --methods m2,m3`), 실제 한도 초과 출력 형식, 방법 2의 레벨별 해결률, 방법 3의 `defer` 수와 판별 시간 확인 (장비 확보 시, 12/5)
+3. A: 방법 1 PR 머지(정우 승인 후), 방법 4 설계(프롬프트 문구 변경 허락, 로그·호출 수 정의 합의 필요)
+4. A: Linux에서 퍼저 전체 실행 1회(`SAVE_LLM_IO=1 run_one.sh hyllfuzz`, `smart --methods m1,m2,m3`), 실제 한도 초과 출력 형식, 방법 2의 레벨별 해결률, 방법 3의 `defer` 수와 판별 시간, 방법 1의 효과 상한(`dict_upper_bound.py`) 확인 (장비 확보 시, 12/5)
 5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
 6. A, B: PPT 완성, 발표 연습 (12/6)
 
@@ -51,6 +51,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - `scripts/run_one.sh`, `scripts/targets/jq.env`, `run.py --no_agent`/`--run_id`, agent `--run_id`. 테스트 7개(가짜 퍼저)
 - 방법 2: `agent/roadblock_state.py`(레벨 0→1→2, roadblock당 5회 상한과 `skip` 기록, 결과 대기 중 재선택 금지, 환경 오류 60초 대기). 꺼지면 원본과 같음
 - 방법 3: `agent/input_probe.py`(바이트 변형 8개 실행으로 판별, `defer` 기록, 미룬 roadblock은 마지막에 선택). 꺼지면 원본과 같음
+- 방법 1(머지 대기): `agent/dict_stage.py`(slice 상수 16개로 후보 32개를 직접 실행, 뒤집히면 LLM 생략, `dict` 기록). 혼자 실행하는 명령과 효과 상한 측정 도구 포함
 
 ## 아직 정하지 않은 것
 
@@ -59,12 +60,19 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - 정우가 `eval_tasks.md`의 기한에 무리가 없다고 보는지(무리가 있으면 PR로 변경 제안)
 - 방법 4 묶음 호출의 로그 형식·호출 수(C3) 정의, 방법 1 사전 단계의 `decision` 값: 해당 방법 설계 때 정우와 정함
 - 원본 정체 감시 루프에 `sleep`이 없어 agent가 CPU 한 코어를 씀(`afl` 비교군만 이 부담이 없음). 고칠지
+- 원본 조건 루프는 시드가 하나뿐인 조건에서 입력을 못 만들면 같은 조건에 쉬지 않고 다시 호출함(방법 2를 켜면 없음). 기준선이라 고치지 않았는데, 보고서에 밝힐지
 - 대시보드 비용 표시: 토큰만, 또는 API 단가로 계산한 추정 비용도 함께
 - 원본 `signal_handler` 버그(SIGINT 때 TypeError)를 고칠지
 
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-03 · Claude Code (방법 1 구현)
+- `dict_stage.py`: 원본 slice에서 상수를 뽑아(분기 줄 먼저) 시드 구조에 맞춰 후보를 만들고 `input_probe.run_input`으로 직접 확인. 뒤집히면 agent queue에 넣고 LLM 생략
+- 따로 실험: `--methods m1`, 퍼저 없이 `dict_stage.py --slice --seed`, 기준선 기록으로 효과 상한을 재는 `tools/dict_upper_bound.py`와 `run_one.sh`의 `SAVE_LLM_IO=1`
+- `log_format.md`에 `decision: "dict"` 추가(인터페이스 변경, 정우 승인 후 머지). `eval/fixtures/`는 B 폴더라 손대지 않음
+- 원본 루프가 시드 하나뿐인 조건에서 쉬지 않고 재호출하는 동작을 테스트 중 발견. 기준선이라 고치지 않음
 
 ### 2026-12-03 · Claude Code (방법 3 구현)
 - 실험을 앞당기려고 구현 순서를 3 → 1 → 4로 정하고 방법 3부터 구현

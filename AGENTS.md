@@ -85,7 +85,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - AFL++로 바꾸지 않은 이유와 검토 내용은 `project_docs/design_base_fuzzer.md`에 있다. 기반 퍼저를 다시 바꾸려면 그 문서의 "다시 검토할 조건"을 먼저 확인하고, `decisions.md`에 기록한 뒤 상대 담당의 승인을 받는다.
 
 ## 구현할 방법 (각각 설정으로 켜고 끌 수 있어야 함)
-1. 단계적 호출: 비용이 없는 방법으로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달. slice의 상수를 사전처럼 넣어 보는 단계를 쓴다(CmpLog는 쓰지 않음).
+1. 단계적 호출: 비용이 없는 방법으로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달. slice의 상수를 사전처럼 넣어 보는 단계를 쓴다(CmpLog는 쓰지 않음, `project_docs/design_dictionary_stage.md`).
 2. 최소 문맥으로 호출, 실패 시 문맥 확장, roadblock당 재시도 5회 상한, 상한 도달 시 skip
 3. 입력과 무관한 분기는 LLM 호출 전에 판별하여 후순위 처리(defer, 제외하지 않음). 판별은 시드의 바이트를 바꾼 변형을 실행해 분기 결과가 변하는지 본다(`project_docs/design_input_independent.md`).
 4. 같은 함수 안의 인접 roadblock을 묶어서 한 번에 호출

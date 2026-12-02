@@ -45,8 +45,10 @@ FAKE_AGENT = textwrap.dedent("""\
     # fake agent main.py: one call record, then wait for SIGTERM
     import argparse, json, os, signal, sys, time
     p = argparse.ArgumentParser()
-    p.add_argument("--agent_out_dir"); p.add_argument("--run_id")
+    p.add_argument("--agent_out_dir"); p.add_argument("--run_id"); p.add_argument("--llm_io_dir")
     a, _ = p.parse_known_args()
+    if a.llm_io_dir:
+        os.makedirs(a.llm_io_dir)
     with open(os.path.join(a.agent_out_dir, "llm_calls.jsonl"), "w") as f:
         f.write(json.dumps({"run_id": a.run_id, "decision": "call",
                             "model": "claude-sonnet-5-5"}) + "\\n")
@@ -140,6 +142,15 @@ class RunOneTest(unittest.TestCase):
         self.assertEqual(record["run_id"], "fake-hyllfuzz-01")
         meta = self.load(out, "run_meta.json")
         self.assertEqual(meta["model"], "claude-sonnet-5-5")
+
+    def test_save_llm_io_is_off_by_default_and_on_with_the_variable(self):
+        out = self.out("hyllfuzz")
+        self.assertEqual(self.run_one("hyllfuzz", "fake", out, "12").returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(out, "agent", "llm_io")))
+        out = self.out("hyllfuzz", "02")
+        proc = self.run_one("hyllfuzz", "fake", out, "12", env=dict(self.env, SAVE_LLM_IO="1"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(os.path.isdir(os.path.join(out, "agent", "llm_io")))
 
     def test_smart_passes_its_methods(self):
         out = self.out("smart")
