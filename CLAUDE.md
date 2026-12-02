@@ -94,3 +94,22 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - push하거나 PR을 만들기 전에 위 기록을 같은 커밋 묶음에 포함한다. 바뀐 결정이 없는 작업이면 커밋 메시지에 `No-Decision-Change: <이유>` 트레일러를 단다. .claude/settings.json의 훅이 push 직전에 이를 확인하고, 없으면 push를 막는다.
 - 커밋 본문에는 무엇을 바꿨는지보다 왜 그렇게 했는지를 적는다.
 - PR 본문은 .github/pull_request_template.md의 "바뀐 결정" 칸을 채운다.
+
+### 문서와 Docs 사본
+저장소 파일이 공식 기록(히스토리 보존)이고, Docs 사본은 팀원이 실시간으로 함께 보는 용도다. 저장소 파일을 고치면 같은 행의 Docs 사본도 Claude Docs 도구로 같은 내용으로 고친다. Docs에 접근할 수 없으면(공유받지 못했거나 Docs 연결이 꺼져 있으면) 저장소만 고치고, 사용자에게 Docs 갱신이 남았다고 알린다.
+
+| 저장소 파일 | Docs 사본 |
+|---|---|
+| project_docs/decisions.md | https://claude.ai/artifact/CARzMEzNbcTwopQjDxjKE5 |
+| project_docs/design_llm_client.md | https://claude.ai/artifact/2Whj3hDnDgAxRqtT9g5Tna |
+| project_docs/prompt_flow.md | https://claude.ai/artifact/BQySepjpkab7wPCXo2hNxn |
+| project_docs/log_format.md | (없음) |
+
+새 Docs 사본을 만들면 이 표에 한 줄을 추가한다.
+
+### 팀 공통 Claude Code 설정
+- .claude/settings.json의 훅은 저장소에 커밋되어 모든 팀원에게 같이 적용된다. 개인 설정은 .claude/settings.local.json(커밋하지 않음)에 둔다.
+- 세션 시작 훅(.claude/hooks/session_start.sh)은 origin/main에 팀원이 추가한 결정 기록 중 현재 브랜치에 없는 것을 알려 준다. 알림이 오면 그 결정을 따르고, 첫 응답에서 사용자에게 알린다.
+- push 전 훅(.claude/hooks/check_decision_log.sh)은 결정 기록 갱신을 확인한다.
+- 두 훅은 `jq`가 필요하다. 없으면 세션 시작 때 경고가 나오고, push는 막힌다.
+- 팀에서 지킬 규칙은 개인 memory가 아니라 이 파일에 적는다. memory는 팀원에게 공유되지 않는다.
