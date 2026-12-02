@@ -19,6 +19,14 @@ def retrive_seed(seed_id: int, queue_dir: str) -> str:
     return seed_path
 
 
+def count_lines(path: str) -> int:
+    """
+    Count the lines of a text file (e.g., the sliced code put into the prompt).
+    """
+    with open(path, "r", errors="replace") as f:
+        return len(f.read().splitlines())
+
+
 def dump_execution_trace(subject: str, args: str, seed_path: str) -> str:
     """
     Dump the execution trace of the seed.

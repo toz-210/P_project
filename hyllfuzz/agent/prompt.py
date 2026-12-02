@@ -6,6 +6,7 @@ import logging
 import json
 import globals
 import ast
+import time
 from openai import OpenAI
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"),
@@ -80,7 +81,33 @@ def save_input_to_agent_queue(input_content: bytes, solving_target: str) -> None
     globals.incre_current_agent_input_id()
 
 
-def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target: str) -> bool:
+def save_llm_io(messages: list, response_text, meta: dict) -> None:
+    """
+    Save the full prompt and response of one LLM call into `globals.llm_io_dir`.
+    Files: call_<id>_prompt.txt, call_<id>_response.txt (if any), call_<id>_meta.json
+    """
+    if not globals.llm_io_dir:
+        return
+    try:
+        os.makedirs(globals.llm_io_dir, exist_ok=True)
+        prefix = os.path.join(globals.llm_io_dir,
+                              "call_%06d" % meta["call_id"])
+        with open(prefix + "_prompt.txt", "w") as f:
+            for message in messages:
+                f.write(f"===== {message['role']} =====\n")
+                f.write(message["content"])
+                f.write("\n")
+        if response_text is not None:
+            with open(prefix + "_response.txt", "w") as f:
+                f.write(response_text)
+        with open(prefix + "_meta.json", "w") as f:
+            json.dump(meta, f, indent=4)
+    except Exception as e:
+        logging.error(f"Failed to save the LLM prompt/response: {e}")
+
+
+def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target: str,
+                           sliced_code_lines: int = None) -> bool:
     """
     Generate the input based on the sliced code and the branch.
     """
@@ -113,15 +140,41 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             if all(x == res_list[0] for x in res_list):
                 return res_list[0]
 
+        meta = {
+            "call_id": globals.next_llm_call_id(),
+            "solving_target": solving_target,
+            "seed_path": seed_path,
+            "sliced_code_path": sliced_code_path,
+            "sliced_code_lines": sliced_code_lines,
+            "model": globals.openai_model,
+            "temperature": globals.openai_temperature,
+            "top_p": globals.openai_top_p,
+            "max_tokens": globals.openai_max_tokens,
+            "start_time": time.time(),
+        }
         try:
             response = client.chat.completions.create(model=globals.openai_model,
                                                       messages=messages,
                                                       temperature=globals.openai_temperature,
                                                       top_p=globals.openai_top_p,
                                                       max_tokens=globals.openai_max_tokens)
-            answer = response.choices[0].message.content.strip()
+            raw_answer = response.choices[0].message.content
+            meta["end_time"] = time.time()
+            meta["finish_reason"] = response.choices[0].finish_reason
+            usage = getattr(response, "usage", None)
+            if usage is not None:
+                meta["usage"] = {
+                    "prompt_tokens": getattr(usage, "prompt_tokens", None),
+                    "completion_tokens": getattr(usage, "completion_tokens", None),
+                    "total_tokens": getattr(usage, "total_tokens", None),
+                }
+            save_llm_io(messages, raw_answer, meta)
+            answer = raw_answer.strip()
         except Exception as e:
             logging.error(f"Failed to generate the input: {e}")
+            meta["end_time"] = time.time()
+            meta["error"] = repr(e)
+            save_llm_io(messages, None, meta)
             res_list.append(False)
             continue
 

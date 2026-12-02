@@ -28,6 +28,23 @@ def incre_total_prompting_times() -> None:
     total_prompting_times += 1
 
 
+# Saving the full LLM prompt/response of every call (disabled when empty)
+llm_io_dir: str = ""
+# the id of the next LLM call to be saved
+llm_call_id: int = 0
+
+
+def set_llm_io_dir(io_dir: str) -> None:
+    global llm_io_dir
+    llm_io_dir = io_dir
+
+
+def next_llm_call_id() -> int:
+    global llm_call_id
+    llm_call_id += 1
+    return llm_call_id
+
+
 # Logging related
 
 # Define the colors for the log messages
