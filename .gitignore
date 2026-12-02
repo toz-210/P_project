@@ -1,0 +1,22 @@
+# Experiment outputs
+out/
+llm_io/
+llm_calls.jsonl
+
+# Agent temporary files written to the CWD
+TRACE_*.dump
+BRANCH.dump
+SLICED_CODE.c
+
+# Credentials and local secrets
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+.netrc
+.claude/settings.local.json
+
+# Python cache
+__pycache__/
+*.pyc
