@@ -1,0 +1,102 @@
+"""Optional browser checks. Playwright is a test-only tool, not a runtime dependency.
+
+Run from the repository root:
+    python3 dashboard/tests/browser_smoke.py --browser /usr/bin/chromium
+"""
+import argparse
+from functools import partial
+from http.server import ThreadingHTTPServer
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import threading
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from dashboard.server import Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--browser', help='Optional Chromium executable path')
+    parser.add_argument('--screenshots', type=Path, help='Optional screenshot destination')
+    args = parser.parse_args()
+    from playwright.sync_api import sync_playwright, expect
+    fixture = Path(__file__).resolve().parents[2] / 'eval/fixtures/results/jq/smart/01'
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        afl, broken = root/'afl', root/'broken'
+        for directory in (afl, broken):
+            shutil.copytree(fixture, directory)
+        (afl/'agent/llm_calls.jsonl').unlink()
+        meta = json.loads((afl/'run_meta.json').read_text())
+        meta.update(fuzzer='afl', run_id='jq-afl-01', model=None)
+        (afl/'run_meta.json').write_text(json.dumps(meta))
+        meta.update(fuzzer='smart', run_id='<img src=x onerror=alert(1)>')
+        (broken/'run_meta.json').write_text(json.dumps(meta))
+        with (broken/'agent/llm_calls.jsonl').open('a') as stream:
+            stream.write('{"partial":')
+        server = ThreadingHTTPServer(('127.0.0.1',0), partial(Handler, runs=[fixture,afl,broken,root/'missing']))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f'http://127.0.0.1:{server.server_port}'
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(executable_path=args.browser, headless=True, args=['--no-sandbox'])
+                page = browser.new_page(viewport={'width':1440,'height':1080}, device_scale_factor=1)
+                errors = []
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                page.on('console', lambda msg: errors.append(msg.text) if msg.type=='error' else None)
+                page.goto(base)
+                expect(page.locator('.kpi-value')).to_have_text(['02:00:00','10','24,566','$0.027426','1.45%'])
+                if args.screenshots:
+                    args.screenshots.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(args.screenshots/'overview.png'),full_page=True)
+                page.get_by_role('link',name='LLM Analytics').click()
+                expect(page.locator('h1')).to_have_text('Inside the model activity')
+                expect(page.locator('.kpi-value')).to_have_text(['2','4','4','1','1'])
+                if args.screenshots:
+                    page.screenshot(path=str(args.screenshots/'analytics.png'),full_page=True)
+                page.get_by_role('link',name='Experiment Comparison').click()
+                expect(page.locator('.compare-card')).to_have_count(3)
+                expect(page.locator('.compare-card.afl')).to_contain_text('No data')
+                expect(page.locator('.compare-card.hyllfuzz')).to_contain_text('No data')
+                if args.screenshots:
+                    page.screenshot(path=str(args.screenshots/'comparison.png'),full_page=True)
+                for width in (390,768,1024,1920):
+                    page.set_viewport_size({'width':width,'height':900})
+                    for tab,title in [('overview','Experiment overview'),('analytics','Inside the model activity'),('comparison','Compare the experiments')]:
+                        page.goto(base+'/#'+tab)
+                        expect(page.locator('h1')).to_have_text(title)
+                        page.wait_for_selector('.panel')
+                        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width,tab)
+                page.goto(base+'/#overview')
+                page.wait_for_selector('.kpi-value')
+                if args.screenshots:
+                    page.set_viewport_size({'width':390,'height':844})
+                    page.screenshot(path=str(args.screenshots/'mobile.png'),full_page=True)
+                page.locator('#run-select').select_option('1')
+                expect(page.locator('.kpi-value')).to_have_text(['02:00:00','No data','No data','No data','1.45%'])
+                page.locator('#run-select').select_option('2')
+                expect(page.locator('#diagnostics')).to_be_visible()
+                expect(page.locator('#run-context')).to_contain_text('<img src=x onerror=alert(1)>')
+                assert page.locator('#run-context img').count()==0
+                expect(page.locator('.kpi-value')).to_have_text(['02:00:00','10','24,566','No data','1.45%'])
+                page.locator('#run-select').select_option('3')
+                expect(page.locator('.kpi-value')).to_have_text(['No data']*5)
+                page.locator('#run-select').select_option('0')
+                page.get_by_role('button',name='Refresh experiment data').click()
+                page.wait_for_timeout(5500)
+                expect(page.locator('.kpi-value')).to_have_text(['02:00:00','10','24,566','$0.027426','1.45%'])
+                assert not errors, errors
+                print('PASS: three pages, four viewport widths, fixture KPIs, run selection, missing/partial data, escaped metadata, manual and automatic refresh; no browser errors.')
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
+if __name__ == '__main__':
+    main()
