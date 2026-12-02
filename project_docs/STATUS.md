@@ -10,7 +10,7 @@
 
 ## 한 줄 요약
 
-HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **기반 퍼저는 AFL++로 전환하기로 확정**했고(비교군 셋 모두 AFL++), 전환 작업 전까지 저장소의 코드는 원본 그대로 AFL 2.57b입니다. **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
 
 담당은 둘로 나눕니다(2026-12-02 확정, 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
@@ -34,7 +34,7 @@ HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)�
 7. A: `new_edges`를 실제로 채우기(현재 구현은 항상 `0`). 인터페이스 의미는 그대로라 형식 변경은 아님
 8. B: B1 로그 검증, B2 비용 계산 (12/8), B4 커버리지 측정, B5 실험 실행기 (12/9), B6 통계와 그래프 (12/10)
 9. `evaluation_metrics.md` 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치를 원문과 대조
-10. AFL++ 연결 가능성 짧게 확인(대상 하나로 agent sync가 되는지)
+10. A: **AFL++ 전환**(Linux/x86-64 필요). 순서: 대상 하나(jq)를 AFL++로 빌드 → agent의 `last_path` 읽기를 AFL++의 항목 이름에 맞춤 → `agent/queue/`의 시드를 AFL++가 가져가는지 확인 → CmpLog 켜고 끄는 옵션을 `run.py`에 추가 → `eval/fixtures/`의 `fuzzer_stats`, `plot_data`를 실제 AFL++ 출력 형식으로 교체하고 B에게 알림
 
 ## 완료된 것
 
@@ -59,6 +59,11 @@ HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-02 · Claude (Cowork 채팅, 기반 퍼저 정정)
+- 기반 퍼저를 **AFL++로 확정**(단계적 전환에서 변경). `AGENTS.md`에 "기반 퍼저" 절 추가, 방법 1은 CmpLog로 고정하고 slice 사전 단계는 쓰지 않음
+- `evaluation_metrics.md`(비교군, 통제 조건, `run_meta.json`, 보조 실험)와 `eval_tasks.md`(`fuzzer_stats`, `plot_data`의 형식 기준)를 AFL++로 고침. `decisions.md`에 3줄 기록
+- 남은 일: AFL++ 전환 작업("다음 할 일" 10번)과 fixtures의 두 파일 교체. 파일만 고쳤고 커밋·push는 하지 않음
 
 ### 2026-12-02 · Claude Code (로그 필드, fixtures)
 - PR #7(분담·지표), #8(정우 계정 `HelloWorld978`) 머지. #8은 계정 이름만이라 승인 없이 예외로 머지

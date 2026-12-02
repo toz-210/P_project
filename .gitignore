@@ -26,3 +26,6 @@ project_docs/sessions/
 
 # macOS Finder metadata
 .DS_Store
+
+# Example logs for the evaluation scripts are part of the interface
+!eval/fixtures/**/llm_calls.jsonl
