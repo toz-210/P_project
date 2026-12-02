@@ -150,6 +150,6 @@ claude -p --output-format json --model sonnet \
 - `generate_input_to_cond`부터 jsonl까지: 실패 5종이 각각 예외 없이 `error` 한 줄로 기록되는지, 실패한 호출의 토큰 기록, 성공 후 AFL 수용 → `solved`, 시간 초과 → `unsolved`, 늦은 수용 → `unsolved`, 종료 시 → `unsolved`
 - 기록 형식: 14개 필드가 모두 있는지, `roadblock` 상대 경로, `fuzzer_stats` 기준 `elapsed_sec`
 
-**실제 확인:** `python3 hyllfuzz/agent/llm_client.py "<질문>"`으로 단독 실행해, 응답과 토큰 수를 정상적으로 받았습니다. 퍼저 전체를 돌리는 실험은 아직 하지 않았습니다(Linux 환경 필요).
+**실제 확인:** `python3 hyllfuzz/agent/llm_client.py "<질문>"`으로 단독 실행해, 응답과 토큰 수를 정상적으로 받았습니다. 가짜 출력 폴더로 agent를 띄워 SIGTERM을 보내면, 처리기가 오류 없이 돌고 원래처럼 종료 코드 143으로 끝납니다. 퍼저 전체를 돌리는 실험은 아직 하지 않았습니다(Linux 환경 필요).
 
-**아직 확인하지 못한 것:** 실제 한도 초과 출력 형식, SIGTERM 처리를 실제 `run.py` 종료로 시험하는 것, 퍼저와 함께 돌렸을 때 `solved` 판정
+**아직 확인하지 못한 것:** 실제 한도 초과 출력 형식, 퍼저와 함께 돌렸을 때 `solved` 판정
