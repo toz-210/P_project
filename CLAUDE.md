@@ -1,0 +1,87 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Language
+
+Explain things to the user in Korean. Write everything that goes into the code in English (identifiers, comments, log strings, commit messages) to match the existing HyLLfuzz sources.
+
+## Licensing and attribution
+
+This is a modified copy of HyLLfuzz (Meng et al.). Never delete or alter `LICENSE` (GPL-3.0, at the repository root), `hyllfuzz/LICENSE` (Apache-2.0, AFL), `hyllfuzz/docs/COPYING`, or the copyright and license headers in original files: Apache-2.0 headers in the AFL sources, GPL-3.0 in `hyllfuzz/agent/AutoBug/build.sh`, and the bundled tree-sitter/ICU notices under `hyllfuzz/agent/AutoBug/parsers/`. Keep the team's own changes in separate, clearly described commits so the commit history records what was changed from the original.
+
+## Repository layout
+
+Paths in this file are relative to the repository root.
+
+- `hyllfuzz/`: the fuzzer itself (AFL sources plus the Python agent in `hyllfuzz/agent/`).
+- `benchmark/`: Dockerfiles and scripts for the paper's benchmark subjects (`build_all.sh`, `run_all.sh`, `shared/`).
+- `project_docs/`: the team's own documents.
+- `README.md`, `LICENSE`: the artifact's top-level README and GPL-3.0 license.
+
+## What this is
+
+HyLLfuzz is a hybrid fuzzer: stock AFL 2.x (the C sources directly under `hyllfuzz/`, `hyllfuzz/llvm_mode/`, `hyllfuzz/qemu_mode/`, etc., which are upstream Google AFL; see `hyllfuzz/README.md` and `hyllfuzz/docs/`) running next to a Python "agent" in `hyllfuzz/agent/`. When AFL hits a coverage plateau, the agent asks an LLM to write inputs that flip uncovered branches. Linux/x86-64 only: AutoTrace relies on e9patch and `readelf`, and the build scripts assume Linux paths.
+
+## Build
+
+Run these from `hyllfuzz/`:
+
+```bash
+cd hyllfuzz
+make                                 # AFL core: afl-fuzz, afl-gcc, afl-showmap, ...
+make -C llvm_mode                    # afl-clang-fast / afl-clang-fast++ (the instrumentation the subjects use)
+cd agent/AutoBug && ./build.sh       # downloads/builds e9patch, compiles autotrace.c, then `make` -> ./autobug
+cd agent/AutoBug && make debug       # -O0 -g build of autobug
+```
+
+`hyllfuzz/agent/AutoBug/Makefile` builds the bundled tree-sitter C parser (`parsers/`) and links it into `autobug`. The README in that directory gives a small smoke test: `./autobug test/ test.c:18`.
+
+Python dependency: `openai`. The agent reads `OPENAI_API_KEY` and, optionally, `OPENAI_ORG`. There is no test suite or linter config.
+
+## Preparing a subject (two builds per target)
+
+Each program under test is built twice. `hyllfuzz/build-subject.sh` has worked examples, with hard-coded paths you will need to change:
+1. An **AFL build** compiled with `afl-clang-fast`, which `afl-fuzz` runs.
+2. An **"-ori" build** compiled with `-O0 -g` (it needs `.debug_line`), then rewritten by `hyllfuzz/agent/AutoBug/AutoTrace instrument <binary>`, which writes `<basename>.autotrace` into `hyllfuzz/agent/AutoBug/`. The agent runs this binary to get line-level traces.
+
+## Running
+
+Run from `hyllfuzz/`:
+
+```bash
+cd hyllfuzz
+python3 run.py -i <seeds> -o <out> -n <name> -s <afl_binary> -b <autotrace_binary> \
+  -c <ori_source_dir> [-r="<args, @@ for file input>"] -f ./afl-fuzz -a ./agent/
+```
+
+`hyllfuzz/run-subject.sh` shows full invocations (it needs `SUBJECTS_DIR` and `HYLLFUZZ_DIR` set). `hyllfuzz/run.py` starts `afl-fuzz -M master -m none` and, 10 seconds later, `hyllfuzz/agent/main.py`.
+
+## Architecture: how the agent and AFL interact
+
+- **The two talk only through files, using AFL's standard sync mechanism.** The agent writes seeds to `<out>/agent/queue/` using AFL's naming (`id:NNNNNN,...`). AFL's normal `-M` sync then imports them as `sync:agent,src:NNNNNN` entries in `<out>/master/queue/`. The agent learns about plateaus by reading `last_path` from `<out>/master/fuzzer_stats`.
+- **`hyllfuzz/agent/main.py`** runs two threads:
+  - `seed_monitor` (every 180s) runs `task.Cond_Tracker`. For each new AFL queue entry, it runs the AutoTrace binary with `TRACE_DUMP=<file>`, calls `autobug get-branch <src_dir> <trace>`, which writes `BRANCH.dump` to the CWD with lines `cond_key covered/total`, and updates the global condition tables. If the entry came from the agent (`sync:agent`), the condition named in the original agent seed's filename gets a reward.
+  - `plateau_monitor` runs `task.Cond_Solver` once no new path has appeared for `STUCK_THRESHOLD` seconds. It picks a partially covered condition and a seed that reaches it, then runs `autobug flip-branch <src_dir> <trace> --target <file:line> --coverage [..] --output SLICED_CODE.c --comments --window 10` to produce a code slice. `prompt.generate_input_to_cond` sends the slice plus the seed to the LLM and parses a `` ```my_answer: ...``` `` block (via `ast.literal_eval`) into a new seed.
+- **`hyllfuzz/agent/globals.py`** holds all shared state and tunables: thresholds, model name and temperature, `agent_mode` (`running` / `debugging` / `testing`; any mode other than `running` dumps prompts and slices to `<out>/agent/message/`), plus the condition tables guarded by locks. It also holds the condition and seed selection strategies (`COND_SELECTION_ALGO`, `SEED_SELECTION_ALGO`).
+- **Agent seed filenames carry metadata.** The format is `id:N,<cond_key with '/' replaced by '+'>,<branch ids joined by '-'>`. `Cond_Tracker` parses this back out, so keep the format stable.
+- **`hyllfuzz/agent/AutoBug/`** (C++, from NUS). `AutoBug.cpp` is the `autobug` CLI, with subcommands `trace`, `flip-branch` and `get-branch`. It maps traces back to source using tree-sitter (`c-parser.cpp`) and an interval tree (`itree.cpp`). `autotrace.c` is the e9patch payload that records function entries, line/basic-block hits and returns.
+- The agent writes temporary files (`TRACE_<thread>.dump`, `BRANCH.dump`, `SLICED_CODE.c`) into the **current working directory**, so the CWD needs to be writable. `autobug` also writes its outputs relative to the CWD.
+
+## 프로젝트 목적
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발한다.
+
+## 구현할 방법 (각각 설정으로 켜고 끌 수 있어야 함)
+1. 단계적 호출: CmpLog로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달
+2. 최소 문맥으로 호출, 실패 시 문맥 확장, roadblock당 재시도 5회 상한, 상한 도달 시 skip
+3. 입력과 무관한 분기는 CmpLog 기록으로 판별하여 후순위 처리(defer, 제외하지 않음). LLM 호출 전에 판별
+4. 같은 함수 안의 인접 roadblock을 묶어서 한 번에 호출
+
+## 지켜야 할 규칙
+- 원본 프롬프트의 내용은 변경하지 않는다. 변경이 필요하면 먼저 물어본다.
+- LLM은 claude -p (Sonnet 고정)로 호출하며, 기준선과 Smart Fuzzer가 같은 호출 함수를 사용한다.
+- 빈 응답, 형식 오류, 타임아웃, 한도 초과가 발생해도 퍼저가 중단되지 않아야 한다.
+- 모든 호출과 skip/defer 판단을 llm_calls.jsonl에 한 줄씩 기록한다. 실패한 호출도 기록한다.
+- 코드, 주석, 로그 문자열은 영어로 작성하고, 설명은 한국어로 한다.
+- 수정 전에 계획을 먼저 제시하고, 수정 후에는 동작 방식을 3~5줄로 설명한다.
+- 자세한 정의는 project_docs/ 폴더의 문서를 참고한다.

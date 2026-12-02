@@ -76,8 +76,9 @@ class SlaverWrapper:
 
 
 class AgentWrapper:
-    def __init__(self, output_dir, subject_name, subject_binary, source_code_dir, args, agent_dir):
+    def __init__(self, output_dir, subject_name, subject_binary, source_code_dir, args, agent_dir, save_llm_io=False):
         self.output_dir = output_dir
+        self.save_llm_io = save_llm_io
         self.subject_name = subject_name
         self.subject_binary = subject_binary
         self.source_code_dir = source_code_dir
@@ -124,6 +125,8 @@ class AgentWrapper:
                        "--fuzzer_stats", fuzzer_stats, "--agent_out_dir", agent_out_dir, "--subject_name", self.subject_name,
                        "--subject_binary", self.subject_binary, "--source_code_dir", self.source_code_dir,
                        "--args=" + self.args, "--analyzer", analyzer]
+        if self.save_llm_io:
+            command += ["--llm_io_dir", os.path.join(agent_out_dir, "llm_io")]
         agent_process = subprocess.Popen(command)
 
 
@@ -161,6 +164,8 @@ if __name__ == "__main__":
                         help="The path to the fuzzer")
     parser.add_argument('-a', '--agent_dir', required=True,
                         help="The path to the agent")
+    parser.add_argument('--save_llm_io', action='store_true',
+                        help="Save the full prompt and response of every LLM call into <output_dir>/agent/llm_io/")
     args = parser.parse_args()
 
     signal.signal(signal.SIGINT, signal_handler)
@@ -179,7 +184,7 @@ if __name__ == "__main__":
 
     # start the agent
     agent = AgentWrapper(args.output_dir, args.subject_name, args.agent_subject,
-                         args.source_code_dir, args.args, args.agent_dir)
+                         args.source_code_dir, args.args, args.agent_dir, args.save_llm_io)
     agent.start()
 
     signal.pause()

@@ -178,14 +178,19 @@ class Cond_Solver:
         solving_target = cond_key.replace(
             "/", "+") + "," + "-".join(map(str, branch))
 
+        # number of lines of the sliced code put into the prompt
+        sliced_code_lines = utils.count_lines(sliced_code_path)
+        logging.info(
+            f"Prompting for {solving_target} with {sliced_code_lines} lines of sliced code")
+
         res = prompt.generate_input_to_cond(
-            sliced_code_path, seed_path, solving_target)
+            sliced_code_path, seed_path, solving_target, sliced_code_lines)
         globals.incre_total_prompting_times()
         cut_time = time.time()
         duration = cut_time - start_time
         with open(globals.agent_solver_stats, "a") as f:
             f.write(
-                f"{globals.total_prompting_times},{start_time},{cut_time},{duration},{solving_target},{seed_id},{res}\n")
+                f"{globals.total_prompting_times},{start_time},{cut_time},{duration},{solving_target},{seed_id},{res},{sliced_code_lines}\n")
         return res
 
     def select_cond(self) -> str:

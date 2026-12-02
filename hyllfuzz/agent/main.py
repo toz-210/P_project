@@ -88,7 +88,7 @@ class Agent:
         # write header of solver stats: start_time, end_time, duration, target, result
         with open(globals.agent_solver_stats, "w") as f:
             f.write(
-                "prompt_times, start_time, end_time, duration, target, seed_id, result\n")
+                "prompt_times, start_time, end_time, duration, target, seed_id, result, sliced_code_lines\n")
 
         while not self.stop_event.is_set():
             cur_time = time.time()
@@ -162,10 +162,17 @@ if __name__ == "__main__":
                         help="Output directory for the agent")
     parser.add_argument('--analyzer', required=True,
                         help="Path to the analyzer")
+    parser.add_argument('--llm_io_dir', required=False, default=None,
+                        help="If set, save the full prompt and response of every LLM call into this directory")
     args = parser.parse_args()
 
     # Set up logging
     globals.setup_logging()
+
+    if args.llm_io_dir:
+        os.makedirs(args.llm_io_dir, exist_ok=True)
+        globals.set_llm_io_dir(args.llm_io_dir)
+        logging.info(f"Saving LLM prompts/responses into {args.llm_io_dir}")
 
     # init the agent
     agent = Agent(args.fuzzer_seed_queue, args.fuzzer_stats, args.subject_name,
