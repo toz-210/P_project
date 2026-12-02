@@ -88,7 +88,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 1. 단계적 호출: 비용이 없는 방법으로 먼저 시도하고, 통과하지 못한 roadblock만 LLM에 전달. slice의 상수를 사전처럼 넣어 보는 단계를 쓴다(CmpLog는 쓰지 않음, `project_docs/design_dictionary_stage.md`).
 2. 최소 문맥으로 호출, 실패 시 문맥 확장, roadblock당 재시도 5회 상한, 상한 도달 시 skip
 3. 입력과 무관한 분기는 LLM 호출 전에 판별하여 후순위 처리(defer, 제외하지 않음). 판별은 시드의 바이트를 바꾼 변형을 실행해 분기 결과가 변하는지 본다(`project_docs/design_input_independent.md`).
-4. 같은 함수 안의 인접 roadblock을 묶어서 한 번에 호출
+4. 근처의 막힌 부분을 한 번에 넘기기: 막힌 곳 근처에 막힌 곳이 더 있다는 관찰(Driller의 compartment)에 따라, roadblock을 물을 때 그 분기를 넘으면 이어서 나올 근처의 검사까지 보여 주고 함께 만족하게 해 호출 횟수를 줄인다. 이미 막힌 근처 roadblock을 묶는 것은 측정 후 선택(`project_docs/design_lookahead.md`)
 
 ## 지켜야 할 규칙
 - 원본 프롬프트의 내용은 변경하지 않는다. 변경이 필요하면 먼저 물어본다.
