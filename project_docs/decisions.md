@@ -2,6 +2,17 @@
 
 Claude Code 세션에서 논의하고 정한 내용을 팀원과 공유하기 위해 정리한 문서입니다. 확정된 결정과 아직 정하지 않은 질문을 구분해 적습니다.
 
+결정이 바뀌면 지우지 않고 아래 변경 이력에 한 줄을 추가합니다. 이전 내용은 `git log -p project_docs/decisions.md`로 볼 수 있습니다.
+
+## 변경 이력
+
+| 날짜 | 항목 | 변경 내용 | 이유 |
+|---|---|---|---|
+| 2026-12-02 | A. `result` 판정 | 미결 → **A3 확정**(원본 방식: AFL이 가져가면 `solved`, 600초 안에 안 가져가면 `unsolved`). 처음에는 A1(호출 직후 직접 검증)을 추천했음 | 원본과 판정 기준이 같고 추가 실행이 없음 |
+| 2026-12-02 | B. `input_tokens` 정의 | 미결 → **B1 확정**(세 입력 토큰 값의 합) | 모델이 실제로 읽은 입력량을 비용으로 보기 위해. 원본 항목은 meta에 보관 |
+| 2026-12-02 | `log_format.md` | "기록 직후 flush" → "결과 확정 직후 flush", `ts`는 호출이 끝난 시각 | A3 때문에 `solved`/`unsolved`가 몇 분 뒤에 정해짐 |
+| 2026-12-02 | `claude -p` 교체 | 계획 → 설계 확정(`design_llm_client.md`), 구현 전 | A3, B1 반영 |
+
 ## 2026-12-02
 
 ### 저장소 구성 (완료)
@@ -31,9 +42,12 @@ Claude Code 세션에서 논의하고 정한 내용을 팀원과 공유하기 �
   - `prompt_lines`는 프롬프트에 실제로 포함된 슬라이스 코드의 줄 수입니다. 현재는 `sliced_code_lines`와 같은 값입니다.
 - `--save_llm_io` 옵션(기본값 꺼짐)으로 호출마다 프롬프트, 응답, 메타데이터를 저장합니다. 원본 동작에 주는 영향은 solver stats CSV의 열 하나와 info 로그 한 줄뿐입니다.
 
-### 진행 예정: OpenAI 호출을 `claude -p`로 교체 (승인 대기)
+- **A3:** `llm_calls.jsonl`의 `result`는 원본 방식으로 판정합니다. 시드 저장 뒤 AFL이 `master/queue`로 가져가면 `solved`, 600초 안에 가져가지 않으면 `unsolved`, 호출 실패는 `error`입니다.
+- **B1:** `input_tokens`는 `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`입니다.
 
-계획 요약:
+### 진행 중: OpenAI 호출을 `claude -p`로 교체 (설계 확정, 구현 전)
+
+자세한 설계는 `design_llm_client.md`에 있습니다. 요약:
 
 - 호출 함수를 `agent/llm_client.py`로 분리합니다. 퍼저 없이 단독으로 실행하고 테스트할 수 있게 합니다.
 - 실행 옵션은 `claude -p --output-format json --model sonnet --system-prompt <원본 SYSTEM_PROMPT> --tools "" --safe-mode --strict-mcp-config --disable-slash-commands --no-session-persistence`입니다.
@@ -51,22 +65,7 @@ Claude Code 세션에서 논의하고 정한 내용을 팀원과 공유하기 �
 
 ## 미결 질문
 
-### A. `llm_calls.jsonl`의 `result`(solved/unsolved)를 언제, 어떻게 판정할까
-
-호출이 끝나는 시점에는 생성한 입력이 분기를 뒤집었는지 알 수 없습니다. 원본은 AFL이 입력을 받아들였는지(`sync:agent`)로 나중에 확인합니다.
-
-- **A1. 호출 직후 직접 검증:** 생성한 입력을 AutoTrace 바이너리로 실행하고 `autobug get-branch`로 목표 분기가 새로 커버됐는지 확인합니다. 결과를 바로 알 수 있지만 원본에 없던 실행이 추가됩니다.
-- **A2. 호출 시점 기록만:** 입력을 만들면 `unsolved`, 실패하면 `error`로 기록하고, 판정은 나중 작업으로 미룹니다.
-- **A3. 원본 방식 그대로(현재 추천):** `Cond_Tracker`가 `sync:agent,src:<번호>`를 발견하면 `solved`, 정해 둔 시간(예: 10분) 안에 들어오지 않으면 `unsolved`로 기록합니다. 추가 실행이 없고 원본과 판정 기준이 같습니다. 대신 `log_format.md`의 "기록 직후 flush"를 "결과 확정 직후 flush"로 고쳐야 합니다.
-
-어느 방식이든 AFL 2.57b는 항목별 새 edge 수를 남기지 않으므로, `new_edges`는 별도 방법(예: `afl-showmap`과 `fuzz_bitmap` 비교)이 필요합니다.
-
-### B. `input_tokens`의 정의
-
-Claude 출력의 usage는 `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`로 나뉩니다.
-
-- **B1(추천):** 세 값을 합해 "모델이 실제로 읽은 입력 토큰"으로 기록합니다. 원본 항목은 meta 파일에 모두 남깁니다.
-- **B2:** `input_tokens` 값만 그대로 씁니다.
+A(`result` 판정)와 B(`input_tokens` 정의)는 2026-12-02에 확정되어 위 "확정된 결정"과 변경 이력으로 옮겼습니다.
 
 ### C. CmpLog를 어떻게 마련할까
 
