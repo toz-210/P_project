@@ -1,6 +1,7 @@
 """
 Values of global configuration variables for the AFL agent.
 """
+import os
 import random
 import threading
 import logging
@@ -26,6 +27,22 @@ llm_result_timeout_sec: int = 600
 prompting_times: int = 1
 
 total_prompting_times: int = 0
+
+# Smart Fuzzer methods, as given by scripts/run_one.sh (e.g. "m1,m2,m3,m4");
+# empty for the original HyLLfuzz.
+smart_methods: set = {m.strip() for m in os.environ.get("SMART_METHODS", "").split(",") if m.strip()}
+
+# Method 2 (project_docs/design_context_escalation.md): start with a small slice
+# and widen it after each counted failure; skip a roadblock after
+# MAX_ROADBLOCK_ATTEMPTS counted failures. Off: the original slice and loop.
+context_escalation: bool = "m2" in smart_methods
+# autobug flip-branch options per level; level 1 is the original slice
+CONTEXT_LEVELS: list = [
+    {"window": 3, "context": False, "tokens": 300},
+    {"window": 10, "context": True, "tokens": 1000},
+    {"window": 20, "context": True, "tokens": 3000},
+]
+MAX_ROADBLOCK_ATTEMPTS: int = 5
 
 
 def incre_total_prompting_times() -> None:
@@ -339,24 +356,28 @@ class SEED_SELECTION_ALGO:
 
 
 # @synchronized(cond_lock)
-def select_interesting_cond(cond_selection_algo) -> str:
+def select_interesting_cond(cond_selection_algo, excluded: set = None) -> str:
     # Comment: since the state selection is not stateful, we are hard to implement the smart selection strategies.
+    # `excluded`: conditions not to select (method 2: waiting for a result or skipped)
     global interesting_conds
     if cond_selection_algo == COND_SELECTION_ALGO.RANDOM:
         with interest_cond_lock:
-            if len(interesting_conds) > 0:
+            candidates = [k for k in interesting_conds if not excluded or k not in excluded]
+            if len(candidates) > 0:
                 # randomly select one interesting condition
-                return random.choice(list(interesting_conds.keys()))
+                return random.choice(candidates)
             else:
                 return None
     elif cond_selection_algo == COND_SELECTION_ALGO.FAVOR:
         with interest_cond_lock:
-            if len(interesting_conds) > 0:
+            candidates = {k: v for k, v in interesting_conds.items()
+                          if not excluded or k not in excluded}
+            if len(candidates) > 0:
                 # select the most interesting condition with the highest review
                 # if there are multiple conditions with the same review, randomly select one
-                max_review = max(interesting_conds.values())
+                max_review = max(candidates.values())
                 max_review_conds = [
-                    k for k, v in interesting_conds.items() if v == max_review]
+                    k for k, v in candidates.items() if v == max_review]
                 return random.choice(max_review_conds)
             else:
                 return None

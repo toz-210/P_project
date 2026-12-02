@@ -183,6 +183,8 @@ if __name__ == "__main__":
                  run_id=args.run_id or os.path.basename(
                      os.path.dirname(os.path.abspath(args.agent_out_dir))),
                  source_code_dir=args.source_code_dir, fuzzer_stats=args.fuzzer_stats)
+    logging.info(f"Smart methods: {sorted(globals.smart_methods) or 'none'}; "
+                 f"context escalation (method 2): {'on' if globals.context_escalation else 'off'}")
     # calls still waiting for AFL's verdict when the agent ends are recorded as unsolved
     atexit.register(llm_log.flush_pending)
 

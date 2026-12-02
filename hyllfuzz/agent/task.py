@@ -5,6 +5,7 @@ import os
 import globals
 import llm_log
 import prompt
+import roadblock_state
 import utils
 import logging
 import subprocess
@@ -147,7 +148,8 @@ class Cond_Solver:
             self.subject, self.args, seed)
         return dumped_trace, seed
 
-    def slice_code(self, execution_trace: str, cond_key: str, branch: list) -> str:
+    def slice_code(self, execution_trace: str, cond_key: str, branch: list,
+                   context_level: int = None) -> str:
         # execute the command: analyzer branch source_code_dir constructed_trace --output SLICED_CODE.c
         # and get the sliced code in the file of SLICED_CODE.c
         current_path = os.getcwd()
@@ -155,7 +157,12 @@ class Cond_Solver:
         if os.path.exists(sliced_code_path):
             os.remove(sliced_code_path)
         command = [self.analyzer, "flip-branch", self.source_code_dir, execution_trace,
-                   "--target", cond_key, "--coverage", str(branch), "--output", sliced_code_path, "--comments", "--window", "10"]
+                   "--target", cond_key, "--coverage", str(branch), "--output", sliced_code_path, "--comments"]
+        if context_level is None:
+            command += ["--window", "10"]
+        else:
+            # method 2: the slice size of the roadblock's context level
+            command += roadblock_state.slice_args(context_level)
         result = subprocess.run(
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if result.returncode != 0:
@@ -163,17 +170,21 @@ class Cond_Solver:
             return None
         return sliced_code_path
 
-    def solve_cond(self, cond_key: str, branch: list, seed_id: int) -> bool:
+    def solve_cond(self, cond_key: str, branch: list, seed_id: int, attempt=None) -> bool:
         """
         Slice trace and prompt the LLM to generate new inputs.
         Return whether the condition is solvable.
+        `attempt` (method 2) sets the slice size and records how the call ended.
         """
         # Step 1: collect the execution trace: OBSERVED_TRACE.dump
         execution_trace, seed_path = self.collect_trace(seed_id)
         # Step 2: slice the code based on the trace and the branch
         start_time = time.time()
-        sliced_code_path = self.slice_code(execution_trace, cond_key, branch)
+        sliced_code_path = self.slice_code(execution_trace, cond_key, branch,
+                                           attempt.level if attempt is not None else None)
         if sliced_code_path is None:
+            if attempt is not None:
+                attempt.on_slice_failed()
             return False
 
         # Step 3: prompt the LLM to generate new inputs
@@ -194,7 +205,8 @@ class Cond_Solver:
             f"Prompting for {solving_target} with {sliced_code_lines} lines of sliced code")
 
         res = prompt.generate_input_to_cond(
-            sliced_code_path, seed_path, solving_target, sliced_code_lines, cond_key)
+            sliced_code_path, seed_path, solving_target, sliced_code_lines, cond_key,
+            attempt=attempt)
         globals.incre_total_prompting_times()
         cut_time = time.time()
         duration = cut_time - start_time
@@ -218,10 +230,52 @@ class Cond_Solver:
         """
         return globals.select_seed_to_cond(cond_key, excluded_seeds, globals.SEED_SELECTION_ALGO.RANDOM)
 
+    def run_escalating(self):
+        """
+        Method 2 (project_docs/design_context_escalation.md). Same steps as
+        `run`, except:
+          - roadblocks waiting for a result or skipped are not selected;
+          - each call uses the roadblock's context level;
+          - after an environment error the round ends (and calls pause);
+          - a condition is not removed after failed answers: the attempt cap
+            decides. It is still removed, as in the original, when no seed
+            could even be sliced (no LLM call happened).
+        """
+        if roadblock_state.in_cooldown():
+            return
+        cond = globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR,
+                                               excluded=roadblock_state.excluded())
+        logging.debug(f"Selected condition: {cond}")
+        if cond is None:
+            return
+
+        excluded_seeds: set = set()
+        tries = 0
+        slice_failures = 0
+        while tries < globals.MAX_SELECTION_TRIES:
+            branch, seed_id = self.select_seed(cond, excluded_seeds)
+            if seed_id is None or branch is None:
+                break
+            excluded_seeds.add(seed_id)
+            attempt = roadblock_state.Attempt(cond)
+            if self.solve_cond(cond, branch, int(seed_id), attempt):
+                globals.update_cond_interestingness(cond, -1)
+                return  # Only solve one condition at a time
+            tries += 1
+            if attempt.outcome == "env_error" or roadblock_state.is_skipped(cond):
+                return
+            if attempt.outcome == "slice_failed":
+                slice_failures += 1
+        if tries > 0 and slice_failures == tries:
+            globals.shrink_interesting_conds(cond)
+
     def run(self):
         """
         Run the task.
         """
+        if roadblock_state.enabled():
+            self.run_escalating()
+            return
         # Concrete steps:
         # 1. select an interesting condition from `interesting_conds`
         # 2. select a seed that covers the condition

@@ -105,9 +105,12 @@ def save_llm_io(messages: list, response_text, meta: dict) -> None:
 
 
 def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target: str,
-                           sliced_code_lines: int = None, cond_key: str = None) -> bool:
+                           sliced_code_lines: int = None, cond_key: str = None,
+                           attempt=None) -> bool:
     """
     Generate the input based on the sliced code and the branch.
+    `attempt` (method 2, roadblock_state.Attempt) gets the context level for the
+    log and is told how each call ended; None keeps the original behaviour.
     """
     roadblock = llm_log.roadblock_from_cond_key(cond_key)
     prompt = prepare_prompt(sliced_code_path, seed_path)
@@ -169,7 +172,8 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             output_tokens=llm_client.output_tokens(result.usage),
             prompt_lines=sliced_code_lines,
             latency_sec=round(result.latency_sec, 3),
-            wait_sec=round(result.wait_sec, 3))
+            wait_sec=round(result.wait_sec, 3),
+            context_level=attempt.level if attempt is not None else None)
 
         if not result.ok:
             logging.error(
@@ -178,6 +182,8 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             save_llm_io(messages, result.text, meta)
             record["result"] = "error"
             llm_log.write_record(record)
+            if attempt is not None:
+                attempt.on_env_error(result.error_kind)
             res_list.append(False)
             continue
         save_llm_io(messages, result.text, meta)
@@ -189,6 +195,8 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             logging.error("No answer found in the response")
             record["result"] = "error"
             llm_log.write_record(record)
+            if attempt is not None:
+                attempt.on_bad_answer()
             res_list.append(False)
             continue
         answer = answer.split("```my_answer: ")[1].split("```")[0]
@@ -203,12 +211,18 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
         if answer is None:
             record["result"] = "error"
             llm_log.write_record(record)
+            if attempt is not None:
+                attempt.on_bad_answer()
             res_list.append(False)
             continue
         # the seed is saved as id:<seed_id>; AFL names its import sync:agent,src:<seed_id>
         seed_id = globals.current_agent_input_id
         save_input_to_agent_queue(answer, solving_target)
-        llm_log.add_pending(seed_id, record, meta["end_time"])
+        on_result = None
+        if attempt is not None:
+            attempt.on_generated(seed_id)
+            on_result = (lambda res, sid=seed_id: attempt.on_result(sid, res))
+        llm_log.add_pending(seed_id, record, meta["end_time"], on_result=on_result)
         res_list.append(True)
 
     # return True if most of the prompting results is True
