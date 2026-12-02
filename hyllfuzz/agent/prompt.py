@@ -218,6 +218,10 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
         # the seed is saved as id:<seed_id>; AFL names its import sync:agent,src:<seed_id>
         seed_id = globals.current_agent_input_id
         save_input_to_agent_queue(answer, solving_target)
+        if globals.llm_io_dir:
+            # lets tools match the saved call with AFL's import (sync:agent,src:<id>)
+            meta["agent_seed_id"] = seed_id
+            save_llm_io(messages, result.text, meta)
         on_result = None
         if attempt is not None:
             attempt.on_generated(seed_id)

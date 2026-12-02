@@ -54,6 +54,13 @@ PROBE_MAX_BYTES: int = 8
 PROBE_MIN_REACHED: int = 2
 PROBE_EXEC_TIMEOUT_SEC: int = 10
 
+# Method 1 (project_docs/design_dictionary_stage.md): before the first LLM call
+# for a roadblock, try up to DICT_MAX_CANDIDATES inputs made from up to
+# DICT_MAX_CONSTANTS constants of its slice; call the LLM only if none flips it.
+dictionary_stage: bool = "m1" in smart_methods
+DICT_MAX_CONSTANTS: int = 16
+DICT_MAX_CANDIDATES: int = 32
+
 
 def incre_total_prompting_times() -> None:
     global total_prompting_times

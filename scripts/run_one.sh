@@ -21,7 +21,8 @@
 # Environment: AFL_FUZZ (afl-fuzz to run), PYTHON (default python3), TARGETS_DIR
 # (default scripts/targets) and the variables of the target file.
 # AFL_SKIP_CPUFREQ and AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES get defaults for
-# unattended runs.
+# unattended runs. SAVE_LLM_IO=1 also keeps every prompt and answer in
+# <out_dir>/agent/llm_io/ (for hyllfuzz/agent/tools/dict_upper_bound.py).
 set -uo pipefail
 
 usage() {
@@ -110,6 +111,7 @@ if [ "$FUZZER" = afl ]; then
     cmd+=(--no_agent)
 else
     cmd+=(-b "$TARGET_AUTOTRACE_BIN" -c "$TARGET_SRC_DIR")
+    [ "${SAVE_LLM_IO:-0}" = 1 ] && cmd+=(--save_llm_io)
 fi
 
 START_EPOCH=$(date +%s)
