@@ -29,6 +29,8 @@
 | [design_collaboration.md](design_collaboration.md) | 계정과 도구가 달라도 규칙과 문서를 공유하는 방식 | 공유 방식이 바뀔 때 |
 | [log_format.md](log_format.md) | `llm_calls.jsonl` 기록 형식 | 기록 필드가 바뀔 때 |
 | [prompt_flow.md](prompt_flow.md) | 원본 HyLLfuzz의 프롬프트 흐름 | 원본 분석 내용이 늘어날 때 |
+| [eval_tasks.md](eval_tasks.md) | 역할 분담(퍼저 안 / 퍼저 밖), 담당 간 인터페이스, 평가 도구 작업 목록과 기한 | 분담·인터페이스·기한이 바뀔 때 |
+| [evaluation_metrics.md](evaluation_metrics.md) | 평가 지표의 정의와 근거(1순위 비용, 2순위 커버리지), 사전 판정 기준, 담당 간 인터페이스(로그 필드, 출력 폴더, 실행 명령), 실험 규모 | 지표·기준·인터페이스가 바뀔 때. 실험을 시작한 뒤에는 바꾸지 않음 |
 
 새 문서를 만들면 이 표에 한 줄을 추가합니다.
 

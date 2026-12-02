@@ -88,6 +88,22 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - 수정 전에 계획을 먼저 제시하고, 수정 후에는 동작 방식을 3~5줄로 설명한다.
 - 자세한 정의는 project_docs/ 폴더의 문서를 참고한다. 문서 목록은 project_docs/README.md에 있다.
 
+## 역할 분담과 담당 폴더
+- 경계는 퍼저의 안과 밖이다. 두 담당은 서로의 코드를 호출하지 않고 파일로만 연결된다. 자세한 작업 목록과 기한은 `project_docs/eval_tasks.md`에 있다.
+
+  | 담당 | 범위 | 담당 폴더 |
+  |---|---|---|
+  | A (원영, `toz-210`): 퍼저 안 | agent 코드 전체(구현할 방법 1~4), 기반 퍼저, Linux 실행 | `hyllfuzz/` |
+  | B (정우): 퍼저 밖 | 로그 검증, 비용 계산, 커버리지 측정, 통계와 그래프, 실험 실행기, 대시보드 | `eval/`, `dashboard/` |
+
+- 작업을 시작할 때 지금 사용자가 어느 담당인지 확인한다(`git config user.name`으로 판단하고, 알 수 없으면 사용자에게 묻는다).
+- 상대 담당의 폴더에 있는 파일은 수정하지 않는다. 고칠 곳을 발견하면 수정하지 말고, 무엇을 왜 바꿔야 하는지 사용자에게 알려서 상대 담당에게 전달하게 한다.
+- 두 담당을 연결하는 인터페이스는 다음 파일이다: `<out>/agent/llm_calls.jsonl`(형식은 `project_docs/log_format.md`), `<out>/master/queue/`, `<out>/master/fuzzer_stats`, `<out>/master/plot_data`, 예시 데이터 `eval/fixtures/`.
+- 분담과 인터페이스는 2026-12-02에 확정되었다. 이후 인터페이스(위 파일의 형식, `log_format.md`, `eval/fixtures/`)나 기준 문서(`project_docs/eval_tasks.md`, `project_docs/evaluation_metrics.md`, 이 절)를 바꿀 때는 `decisions.md`에 기록하고 상대 담당이 PR을 승인한 뒤에 머지한다. 담당 폴더 안의 변경은 상대의 승인 없이 진행해도 된다.
+- 지표의 정의와 판정 기준은 `project_docs/evaluation_metrics.md`만 사용한다. 같은 지표를 다른 방식으로 계산하지 않는다.
+- B의 스크립트는 `hyllfuzz/`의 코드를 import하지 않고 위 파일만 읽는다. 입력 파일이 없거나 줄이 잘려 있어도 종료하지 않고 경고를 낸 뒤 계속 진행한다.
+- 공유 문서(`AGENTS.md`, `project_docs/`)는 두 담당 모두 고칠 수 있다. `decisions.md`는 줄을 추가만 한다.
+
 ## 작업 인계 (도구가 달라도 같은 상황으로)
 - `project_docs/STATUS.md`가 현재 상황 인계 파일이다. Claude Code, Cowork, 일반 채팅 등 어떤 도구로 작업하든 시작할 때 이 파일을 먼저 읽는다.
 - 작업을 마칠 때(또는 사용자가 작업을 끝내려 할 때) `STATUS.md`의 "지금 하고 있는 일", "다음 할 일", "아직 정하지 않은 것"을 갱신하고, "최근 작업 기록" 맨 위에 날짜·도구 이름과 함께 3~5줄을 추가한다. "마지막 갱신" 줄도 고친다.

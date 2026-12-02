@@ -6,22 +6,36 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-02, Claude Code (toz-210)
+마지막 갱신: 2026-12-02, Claude (Cowork 채팅, toz-210) — 2인 분담(퍼저 안 / 퍼저 밖)과 중간 평가 전 계획 추가
 
 ## 한 줄 요약
 
-HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 혼자 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다.
+HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+
+담당은 둘로 나눕니다(2026-12-02 확정, 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
 ## 지금 하고 있는 일
 
-- 없음 (방법 2 구현 계획을 세우기 전)
+- **A: 방법 2 구현 계획 수립 완료, 사용자 결정 대기.** 계획은 `project_docs/design_context_escalation.md`(초안)에 있음. 그 문서 맨 아래 "정해야 할 것" 4개(레벨 표, 결과 대기 중 재선택 금지, `context_level` 필드 추가, slice 크기 변경이 프롬프트 규칙에 걸리는지)에 답을 받으면 구현 시작
+- **분담 변경을 저장소에 반영하는 중.** `AGENTS.md`, `decisions.md`, `eval_tasks.md`, 이 파일을 고쳤고, `evaluation_metrics.md`도 작성함. 커밋, PR, 머지가 남음(이번 PR은 정우의 사전 동의 없이 머지하고, 이후 변경부터 동의를 받음)
 
 ## 다음 할 일
 
-1. 방법 2 구현 계획 세우기: 최소 문맥으로 호출, 실패하면 문맥 확장, roadblock당 재시도 5회 상한, 상한에 닿으면 skip. 규칙상 계획을 먼저 보여 주고 승인 후 수정
-2. 평가 지표 조사와 정의(`project_docs/evaluation_metrics.md`)
-3. AFL++ 연결 가능성 짧게 확인(대상 하나로 agent sync가 되는지)
-4. Linux에서 퍼저 전체 실행, 실제 한도 초과 출력 형식 확인
+중간 평가(12/7) 전:
+
+1. A: 분담·지표 PR 올리고 머지, 정우에게 `eval_tasks.md`와 `evaluation_metrics.md` 전달
+2. A: B가 바로 시작할 수 있게 `eval/fixtures/`에 예시 데이터 만들기(정상 호출, error, skip, defer가 든 `llm_calls.jsonl`, 작은 `queue/`, `fuzzer_stats`, `plot_data`)
+3. A: 방법 2 구현(결정 4개를 받은 뒤), 테스트, 설계 문서 확정 (12/4)
+4. A: Linux에서 퍼저 전체 실행 1회, 실제 한도 초과 출력 형식 확인 (장비 확보 시, 12/5)
+5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
+6. A, B: PPT 완성, 발표 연습 (12/6)
+
+중간 평가 후:
+
+7. A: `log_format.md`에 `cache_write_tokens`, `cache_read_tokens` 추가(비용 계산식이 세 입력 토큰에 다른 단가를 쓰므로 합계만으로는 계산 불가). 인터페이스 변경이므로 결정 기록과 B 승인 필요
+8. B: B1 로그 검증, B2 비용 계산 (12/8), B4 커버리지 측정, B5 실험 실행기 (12/9), B6 통계와 그래프 (12/10)
+9. `project_docs/evaluation_metrics.md`(확정)에 따라 `log_format.md`와 `llm_log.py`에 필드 3개 반영(7번과 함께), `scripts/run_one.sh` 작성. 초안이 인용한 HLPFuzz, G²Fuzz, Locus의 수치는 원문 대조 필요
+10. AFL++ 연결 가능성 짧게 확인(대상 하나로 agent sync가 되는지)
 
 ## 완료된 것
 
@@ -36,13 +50,25 @@ HyLLfuzz(AFL 2.57b + LLM agent)를 기준선으로, LLM 호출 비용(1순위)�
 
 - 방법 3 판별 방식: CmpLog 기록(AFL++ 수정 필요) 또는 입력 바이트를 바꿔 실행해 분기 결과가 변하는지 보기
 - 방법 2와 4를 함께 쓸 때 재시도 5회를 roadblock 단위로 셀지, 묶음 단위로 셀지
-- 평가 지표 정의
+- 본 실험의 최종 규모: 예비 실행에서 한도 소모율을 본 뒤 `evaluation_metrics.md` 11절의 순서로 조정할지
+- 정우가 `eval_tasks.md`의 기한에 무리가 없다고 보는지(무리가 있으면 PR로 변경 제안)
 - 대시보드 비용 표시: 토큰만, 또는 API 단가로 계산한 추정 비용도 함께
 - 원본 `signal_handler` 버그(SIGINT 때 TypeError)를 고칠지
 
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-02 · Claude (Cowork 채팅)
+- 혼자 진행에서 2인 분담으로 다시 변경: 경계는 퍼저 안(A, `hyllfuzz/`)과 밖(B, `eval/`, `dashboard/`). `AGENTS.md`에 "역할 분담과 담당 폴더" 규칙 추가, `decisions.md`에 3줄 기록
+- `project_docs/eval_tasks.md` 작성: 담당 간 인터페이스, B의 작업 6개(실행 방법, 완료 기준, 기한), 중간 평가 전 계획
+- `project_docs/evaluation_metrics.md` 작성: 평가 설계 보고서 초안을 저장소 결정과 맞추고 근거를 붙임. 지표 정의, 사전 판정 기준, 인터페이스(로그 필드 3개, 출력 폴더, `run_meta.json`, `run_one.sh`), 실험 규모
+- 파일만 고쳤고 커밋·push는 하지 않음. 방법 2의 결정 4개는 아직 대기 중
+
+### 2026-12-02 · Claude Code (방법 2 계획)
+- 원본의 slice 방식(`--window 10`, 선언 포함, 1000토큰 고정)과 조건·시드 선택 루프를 확인
+- 방법 2 계획 수립: 문맥 레벨 0→1(원본)→2, roadblock별 횟수·레벨·대기 상태, 환경 오류는 세지 않음, 결과 대기 중 재선택 금지, 5회 후 skip 기록
+- 계획은 `project_docs/design_context_escalation.md`(초안), 결정 4개 대기 중
 
 ### 2026-12-02 · Claude Code
 - `claude -p` 교체와 호출 기록 구현, 테스트, PR #5로 머지
