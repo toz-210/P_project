@@ -29,7 +29,10 @@ def timestamp(value):
 
 
 def number(value):
-    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+    try:
+        return type(value) in (int, float) and math.isfinite(value) and value >= 0
+    except OverflowError:
+        return False
 
 
 def record_errors(record):
@@ -86,17 +89,27 @@ def record_errors(record):
 def read_log(path):
     path = Path(path)
     warnings, records = [], []
+    expected_run_id = None
+    first_run_line = None
     try:
         with path.open('rb') as stream:
             for line_number, raw in enumerate(stream, 1):
                 try:
                     record = json.loads(raw.decode('utf-8'))
                     errors = record_errors(record)
-                except (UnicodeError, ValueError, RecursionError) as exc:
+                except UnicodeError as exc:
+                    errors = [f'invalid UTF-8: {exc}']
+                except (ValueError, RecursionError) as exc:
                     errors = [f'invalid JSON: {exc}']
                 if errors:
                     warnings.append(f'{path.name}:{line_number}: ' + '; '.join(errors))
                     continue
+                if expected_run_id is None:
+                    expected_run_id, first_run_line = record['run_id'], line_number
+                elif record['run_id'] != expected_run_id:
+                    warnings.append(
+                        f'{path.name}:{line_number}: run_id {record["run_id"]!r} differs '
+                        f'from {expected_run_id!r} on line {first_run_line}')
                 records.append(record)
     except FileNotFoundError:
         return LogRead([], [f'{path.name}: file missing'], 'missing')

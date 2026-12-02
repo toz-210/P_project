@@ -1,6 +1,7 @@
 """Shared B3 aggregation using evaluation_metrics.md, suitable for B1/B2 reuse."""
 from collections import Counter, defaultdict
 from decimal import Decimal
+from .log_reader import number
 
 PRICE_DATE = '2026-12-02'
 MODEL = 'claude-sonnet-5-5'
@@ -9,7 +10,7 @@ PRICES = {'uncached': Decimal('2.00'), 'cache_write': Decimal('2.50'),
           'cache_read': Decimal('0.10'), 'output': Decimal('10.00')}
 
 
-def summarize(log, expected_run_id=None, expected_model=None):
+def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None):
     records = log.records
     if not records:
         return None
@@ -61,5 +62,9 @@ def summarize(log, expected_run_id=None, expected_model=None):
             'dictionary': {'attempts': decisions['dict'], 'solved': sum(r['decision'] == 'dict' and r['result'] == 'solved' for r in records)},
             'solved_roadblocks': len(solved), 'cost_usd': cost, 'cost_reason': cost_reason,
             'price_date': PRICE_DATE, 'tokens_per_solved': tokens['total'] / len(solved) if solved else None,
+            'average_tokens_per_call': tokens['total'] / len(calls) if calls else None,
+            'cost_per_solved_usd': cost / len(solved) if cost is not None and solved else None,
+            'cost_per_hour_usd': cost * 3600 / duration_sec
+            if cost is not None and number(duration_sec) and duration_sec > 0 else None,
             'wait_sec': sum(r['wait_sec'] for r in calls), 'roadblocks': dict(roadblocks),
             'context_levels': dict(levels), 'latency': latency, 'cumulative': cumulative}
