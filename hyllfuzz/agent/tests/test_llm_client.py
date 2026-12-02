@@ -63,6 +63,13 @@ class CallLLMTest(unittest.TestCase):
         self.assertGreaterEqual(result.latency_sec, 0)
         self.assertEqual(llm_client.total_input_tokens(result.usage), 640)
         self.assertEqual(llm_client.output_tokens(result.usage), 7)
+        self.assertEqual(llm_client.cache_write_tokens(result.usage), 600)
+        self.assertEqual(llm_client.cache_read_tokens(result.usage), 30)
+
+    def test_cache_tokens_default_to_zero(self):
+        self.assertEqual(llm_client.cache_write_tokens({}), 0)
+        self.assertEqual(llm_client.cache_read_tokens({"cache_read_input_tokens": None}), 0)
+        self.assertEqual(llm_client.cache_write_tokens(None), 0)
 
     def test_command_uses_no_tools_and_an_empty_temp_dir(self):
         seen = {}
@@ -234,7 +241,10 @@ class GenerateInputTest(unittest.TestCase):
         self.generate(fake=completed(as_json(result="")))
         record = self.assert_one_error_record()
         self.assertEqual(record["input_tokens"], 640)
+        self.assertEqual(record["cache_write_tokens"], 600)
+        self.assertEqual(record["cache_read_tokens"], 30)
         self.assertEqual(record["output_tokens"], 7)
+        self.assertIsNone(record["context_level"])
 
     def test_success_waits_for_afl_then_records_solved(self):
         self.assertTrue(self.generate(fake=completed(as_json())))
@@ -249,6 +259,8 @@ class GenerateInputTest(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]["result"], "solved")
         self.assertEqual(records[0]["input_tokens"], 640)
+        self.assertEqual(records[0]["cache_write_tokens"], 600)
+        self.assertEqual(records[0]["cache_read_tokens"], 30)
         self.assertEqual(records[0]["model"], "claude-sonnet-5-5")
         self.assertEqual(llm_log.pending_count(), 0)
 
@@ -284,6 +296,22 @@ class LogFormatTest(unittest.TestCase):
         self.assertIsNone(record["result"])
         self.assertEqual(record["input_tokens"], 0)
         self.assertEqual(record["wait_sec"], 0)
+        self.assertEqual(record["cache_write_tokens"], 0)
+        self.assertEqual(record["cache_read_tokens"], 0)
+        self.assertIsNone(record["context_level"])
+
+    def test_written_line_has_the_new_fields_and_context_level(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "llm_calls.jsonl")
+            llm_log.init(path, "r")
+            llm_log.write_record(llm_log.make_record(
+                "f.c:1", "call", "stalled", input_tokens=640,
+                cache_write_tokens=600, cache_read_tokens=30, context_level=1))
+            with open(path) as f:
+                line = json.loads(f.readline())
+        self.assertEqual(list(line), list(llm_log.FIELDS))
+        self.assertEqual((line["cache_write_tokens"], line["cache_read_tokens"],
+                          line["context_level"]), (600, 30, 1))
 
     def test_elapsed_is_measured_from_afl_start_time(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

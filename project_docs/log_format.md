@@ -10,7 +10,8 @@
   - `solved`/`unsolved`는 AFL이 생성 입력을 가져가거나(`solved`) 결과 대기 시간이 지난 뒤(`unsolved`) 쓴다. 그래서 파일 안의 줄 순서와 `ts` 순서가 다를 수 있으니, 분석할 때는 `ts`로 정렬한다.
 - 모든 레코드에 모든 필드를 넣는다. 값이 없는 필드는 생략하지 않고 `null` 또는 `0`으로 채운다(아래 표의 "값이 없을 때" 열 참고).
 - 실패한 호출도 `result: "error"`로 기록한다. 실패한 호출도 토큰을 쓰므로 비용 합계에 포함한다.
-- 금액(달러 등)은 저장하지 않는다. 비용은 `input_tokens`, `output_tokens`로 나중에 계산한다.
+- 금액(달러 등)은 저장하지 않는다. 비용은 토큰 필드(`input_tokens`의 내역인 `cache_write_tokens`, `cache_read_tokens`와 `output_tokens`)로 나중에 계산한다.
+- 필드 순서는 아래 표의 순서와 같다. 새 필드는 표 끝에 추가하고, 기존 필드의 이름과 뜻은 바꾸지 않는다.
 
 ## 필드
 
@@ -30,6 +31,11 @@
 | `wait_sec` | number | 호출 전에 기다린 시간(초). 한도 초과 뒤 대기하거나 재시도 전에 기다린 시간 | `0` |
 | `result` | string \| null | `solved` / `unsolved` / `error` | `call`이 아니면 `null` |
 | `new_edges` | integer | 이 호출로 만든 입력이 새로 찾은 edge 수 | `0` |
+| `cache_write_tokens` | integer | `input_tokens` 중 프롬프트 캐시에 쓴 토큰 수(usage의 `cache_creation_input_tokens`) | `0` |
+| `cache_read_tokens` | integer | `input_tokens` 중 프롬프트 캐시에서 읽은 토큰 수(usage의 `cache_read_input_tokens`) | `0` |
+| `context_level` | integer \| null | 방법 2의 문맥 레벨(`design_context_escalation.md`). 방법 2가 꺼져 있거나 `call`이 아니면 `null` | `null` |
+
+캐시를 쓰지 않은 순수 입력 토큰은 `input_tokens - cache_write_tokens - cache_read_tokens`로 구한다. 비용 계산식은 `evaluation_metrics.md`를 따른다.
 
 ## decision과 reason
 
@@ -39,7 +45,7 @@
 | `skip` | 이 roadblock에서 재시도 상한(5회)에 도달해 더 이상 호출하지 않는다 | `repeated_fail` |
 | `defer` | 입력과 무관한 분기라서 뒤로 미룬다. 제외하는 것이 아니라 순서만 늦춘다 | `input_independent` |
 
-`skip`과 `defer` 레코드는 LLM을 호출하지 않았으므로 `model`과 `result`는 `null`이고, 토큰·시간·`new_edges` 필드는 `0`이다.
+`skip`과 `defer` 레코드는 LLM을 호출하지 않았으므로 `model`, `result`, `context_level`은 `null`이고, 토큰·시간·`new_edges` 필드는 `0`이다.
 
 ## result
 
@@ -50,10 +56,10 @@
 ## 예시
 
 ```json
-{"ts": "2026-12-02T15:04:05.123+09:00", "elapsed_sec": 3725.4, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:412", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2310, "output_tokens": 184, "prompt_lines": 20, "latency_sec": 11.8, "wait_sec": 0, "result": "solved", "new_edges": 7}
-{"ts": "2026-12-02T15:06:40.002+09:00", "elapsed_sec": 3880.3, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2410, "output_tokens": 0, "prompt_lines": 20, "latency_sec": 120.0, "wait_sec": 0, "result": "error", "new_edges": 0}
-{"ts": "2026-12-02T15:07:01.551+09:00", "elapsed_sec": 3901.8, "run_id": "jq-smart-01", "roadblock": "src/main.c:88", "decision": "defer", "reason": "input_independent", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0}
-{"ts": "2026-12-02T15:20:13.900+09:00", "elapsed_sec": 4694.2, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "skip", "reason": "repeated_fail", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0}
+{"ts": "2026-12-02T15:04:05.123+09:00", "elapsed_sec": 3725.4, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:412", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2310, "output_tokens": 184, "prompt_lines": 20, "latency_sec": 11.8, "wait_sec": 0, "result": "solved", "new_edges": 7, "cache_write_tokens": 2010, "cache_read_tokens": 0, "context_level": null}
+{"ts": "2026-12-02T15:06:40.002+09:00", "elapsed_sec": 3880.3, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "call", "reason": "stalled", "model": "sonnet", "input_tokens": 2410, "output_tokens": 0, "prompt_lines": 20, "latency_sec": 120.0, "wait_sec": 0, "result": "error", "new_edges": 0, "cache_write_tokens": 0, "cache_read_tokens": 2400, "context_level": null}
+{"ts": "2026-12-02T15:07:01.551+09:00", "elapsed_sec": 3901.8, "run_id": "jq-smart-01", "roadblock": "src/main.c:88", "decision": "defer", "reason": "input_independent", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0, "cache_write_tokens": 0, "cache_read_tokens": 0, "context_level": null}
+{"ts": "2026-12-02T15:20:13.900+09:00", "elapsed_sec": 4694.2, "run_id": "jq-smart-01", "roadblock": "src/jv_parse.c:530", "decision": "skip", "reason": "repeated_fail", "model": null, "input_tokens": 0, "output_tokens": 0, "prompt_lines": 0, "latency_sec": 0, "wait_sec": 0, "result": null, "new_edges": 0, "cache_write_tokens": 0, "cache_read_tokens": 0, "context_level": null}
 ```
 
 ## 변경 이력
@@ -62,3 +68,4 @@
 |---|---|---|
 | 2026-12-02 | flush 시점을 "결과 확정 직후"로, `ts`를 "호출이 끝난 시각"으로 바꿈. `solved`/`unsolved` 판정 기준을 AFL 수용 여부로 정함 | 결정 A3 (`decisions.md`) |
 | 2026-12-02 | `input_tokens`를 세 입력 토큰 값의 합으로 정함 | 결정 B1 (`decisions.md`) |
+| 2026-12-02 | `cache_write_tokens`, `cache_read_tokens`, `context_level`을 표 끝에 추가. 기존 필드는 그대로 | `evaluation_metrics.md` 10.1절. 비용 계산식이 입력 종류마다 단가가 달라 내역이 필요하고, 방법 2의 부작용을 레벨별로 보기 위해 |

@@ -92,6 +92,24 @@ def total_input_tokens(usage: dict) -> int:
                ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
 
 
+def cache_write_tokens(usage: dict) -> int:
+    """
+    Input tokens written to the prompt cache (`cache_creation_input_tokens`).
+    """
+    if not isinstance(usage, dict):
+        return 0
+    return int(usage.get("cache_creation_input_tokens") or 0)
+
+
+def cache_read_tokens(usage: dict) -> int:
+    """
+    Input tokens read from the prompt cache (`cache_read_input_tokens`).
+    """
+    if not isinstance(usage, dict):
+        return 0
+    return int(usage.get("cache_read_input_tokens") or 0)
+
+
 def output_tokens(usage: dict) -> int:
     if not isinstance(usage, dict):
         return 0
@@ -221,6 +239,8 @@ def _main(argv: list) -> int:
         "latency_sec": round(result.latency_sec, 3),
         "wait_sec": round(result.wait_sec, 3),
         "input_tokens": total_input_tokens(result.usage),
+        "cache_write_tokens": cache_write_tokens(result.usage),
+        "cache_read_tokens": cache_read_tokens(result.usage),
         "output_tokens": output_tokens(result.usage),
         "text": result.text,
     }, ensure_ascii=False, indent=2))

@@ -164,6 +164,8 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             roadblock, "call", "stalled", event_time=meta["end_time"],
             model=meta["model"],
             input_tokens=llm_client.total_input_tokens(result.usage),
+            cache_write_tokens=llm_client.cache_write_tokens(result.usage),
+            cache_read_tokens=llm_client.cache_read_tokens(result.usage),
             output_tokens=llm_client.output_tokens(result.usage),
             prompt_lines=sliced_code_lines,
             latency_sec=round(result.latency_sec, 3),

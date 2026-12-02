@@ -17,7 +17,7 @@ from typing import Optional
 
 FIELDS = ("ts", "elapsed_sec", "run_id", "roadblock", "decision", "reason", "model",
           "input_tokens", "output_tokens", "prompt_lines", "latency_sec", "wait_sec",
-          "result", "new_edges")
+          "result", "new_edges", "cache_write_tokens", "cache_read_tokens", "context_level")
 
 _lock = threading.RLock()
 _log_path: Optional[str] = None
@@ -100,6 +100,10 @@ def make_record(roadblock: Optional[str], decision: str, reason: Optional[str],
         "wait_sec": 0,
         "result": None,
         "new_edges": 0,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+        # method 2's context level; null while method 2 is off
+        "context_level": None,
     }
     for key, value in values.items():
         if key not in record:
