@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/new_decisions.sh",
+            "timeout": 20,
+            "statusMessage": "Checking teammates' new decisions"
+          }
+        ]
+      }
+    ]
+  }
+}

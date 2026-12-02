@@ -1,0 +1,99 @@
+# 논의 및 결정 기록
+
+AI 코딩 도구(Claude Code, Codex 등)와 논의하거나 팀에서 정한 내용을 공유하기 위해 정리한 문서입니다. 확정된 결정과 아직 정하지 않은 질문을 구분해 적습니다.
+
+결정이 바뀌면 지우지 않고 아래 변경 이력에 한 줄을 추가합니다. 이전 내용은 `git log -p project_docs/decisions.md`로 볼 수 있습니다.
+
+## 변경 이력
+
+| 날짜 | 작성자 | 항목 | 변경 내용 | 이유 |
+|---|---|---|---|---|
+| 2026-12-02 | toz-210 | A. `result` 판정 | 미결 → **A3 확정**(원본 방식: AFL이 가져가면 `solved`, 600초 안에 안 가져가면 `unsolved`). 처음에는 A1(호출 직후 직접 검증)을 추천했음 | 원본과 판정 기준이 같고 추가 실행이 없음 |
+| 2026-12-02 | toz-210 | B. `input_tokens` 정의 | 미결 → **B1 확정**(세 입력 토큰 값의 합) | 모델이 실제로 읽은 입력량을 비용으로 보기 위해. 원본 항목은 meta에 보관 |
+| 2026-12-02 | toz-210 | `log_format.md` | "기록 직후 flush" → "결과 확정 직후 flush", `ts`는 호출이 끝난 시각 | A3 때문에 `solved`/`unsolved`가 몇 분 뒤에 정해짐 |
+| 2026-12-02 | toz-210 | `claude -p` 교체 | 계획 → 설계 확정(`design_llm_client.md`), 구현 전 | A3, B1 반영 |
+| 2026-12-02 | toz-210 | 기록·공유 방식 | 결정이 바뀌면 이 표에 추가하고, push 전에 Claude Code 훅이 이 파일 갱신 여부를 확인(바뀐 결정이 없으면 `No-Decision-Change:` 트레일러). PR 템플릿에 "바뀐 결정" 칸 추가 | 대화 기록은 사라지므로, 생각의 흐름을 저장소와 PR에 남기고 팀원이 PR 알림으로 바뀐 결정을 받아 보게 하려고 |
+| 2026-12-02 | toz-210 | `claude -p` 교체 | 설계 확정 → **구현 완료**(실험 전). 단위 테스트 22개 통과, 단독 실제 호출 확인 | `design_llm_client.md` 9절 |
+| 2026-12-02 | toz-210 | 늦은 수용 판정 | AFL이 결과 대기 시간(600초)을 넘겨 가져간 시드는 `unsolved`로 기록. 기준은 `master/queue` 파일의 수정 시각 | `Cond_Tracker`가 180초마다 돌아서, 파일 시각을 보지 않으면 600~780초 사이의 수용이 `solved`로 잘못 잡힘 |
+| 2026-12-02 | toz-210 | 한도 초과 판별 | `api_error_status == 429`이거나 메시지에 rate limit, usage limit, 429, overloaded 등이 있으면 한도 초과 | 실제 한도 초과 출력은 재현하지 못함. 실험 중 실제 형식을 보고 다시 확인 |
+| 2026-12-02 | toz-210 | 원본 `signal_handler` 버그 | 이번에는 고치지 않음(SIGINT 처리는 원본 그대로). SIGTERM 처리만 새로 추가 | 원본 동작 변경은 따로 논의하기로 함 |
+| 2026-12-02 | toz-210 | 팀원 Claude Code 설정 공유 | 세션 시작 훅 추가(origin/main의 새 결정 알림), push 전 훅에 jq 확인 추가(없으면 push 차단), CLAUDE.md에 저장소 문서 ↔ Docs 사본 링크 표 추가 | 팀원도 Claude Code를 쓰므로, 같은 규칙으로 동작하고 서로의 최신 결정을 놓치지 않게 하기 위해. 팀원의 Claude가 Docs 위치를 알아야 함께 갱신할 수 있음 |
+| 2026-12-02 | toz-210 | 계정 구성 | 퍼저 실험은 팀 Max 계정으로만 돌림(기준선과 Smart Fuzzer는 하나씩). 코딩은 각자 개인 계정(Claude Pro, OpenAI 등) | 실험 중 같은 계정을 코딩에 쓰면 사용 한도를 나눠 써서 `rate_limit`, `wait_sec` 측정이 섞임. 한도가 큰 Max를 실험에 씀. 계정 공유는 하지 않음 |
+| 2026-12-02 | toz-210 | 공유 방식 (도구 무관) | 규칙을 `CLAUDE.md`에서 `AGENTS.md`로 옮김(`CLAUDE.md`는 불러오기만). push 확인을 Claude Code 훅에서 git 훅(`.githooks/pre-push`)과 GitHub Actions로 바꿈. 새 결정 알림은 `scripts/new_decisions.sh`와 `post-merge` 훅. 결정 기록에 작성자 열 추가 | 팀원이 OpenAI(Codex)로 코딩하므로, Claude Code 전용 장치로는 규칙과 확인이 적용되지 않음. git과 저장소 파일은 어떤 도구에서도 같음 |
+| 2026-12-02 | toz-210 | Docs 사본 | 갱신 중단(A안). 기준 문서는 저장소 `project_docs/`만. Docs 사본에는 "최신은 GitHub" 안내만 남김 | Docs는 실험용 Max 계정 소유라, 개인 계정의 Claude나 팀원의 Codex가 고칠 수 없음. 두 곳을 맞추는 부담 없이 한 곳만 관리 |
+| 2026-12-02 | toz-210 | 공유 알림 범위, 동시 수정 | 알림에 결정 줄과 함께 바뀐 공유 파일(`AGENTS.md`, `CLAUDE.md`, `project_docs/`) 목록 추가. rebase 방식 pull용 `post-rewrite` 훅 추가. `decisions.md`는 union merge(동시에 줄을 추가해도 양쪽 보존) | 설계 문서나 규칙만 바뀌면 AI가 몰랐음. `pull --rebase`는 post-merge를 부르지 않음. 결정 기록은 추가만 하는 표라 충돌 대신 양쪽을 남기면 됨 |
+| 2026-12-02 | toz-210 | C. CmpLog 마련 | 미결 → **AFL++로 전환**. 기준선도 AFL++ 위에서 다시 측정(CmpLog 끔). 원본 HyLLfuzz(AFL 2.57b)는 참고용으로만 유지 | AFL 2.57b에는 CmpLog가 없음. 기준선만 AFL로 두면 차이가 우리 방법 때문인지 AFL++ 때문인지 구분 불가. 방법 1이 "CmpLog 켜기/끄기" 스위치가 됨 |
+| 2026-12-02 | toz-210 | 방법 1의 단계 구성 | AFL++ CmpLog → (정체 시) 남은 roadblock만 slice해서 LLM. 중간에 slice 상수를 사전처럼 넣어 보는 단계는 **넣지 않음** | slice의 상수는 CmpLog가 실행 중 실제 비교 값으로 이미 잡음. CmpLog가 못 푸는 것(계산된 값, 체크섬, 여러 조건의 관계)은 사전으로도 못 풂. 같은 일을 두 번 하게 됨 |
+| 2026-12-02 | toz-210 | 방법 3의 판별 방식 | **미결**. 후보: CmpLog 기록 사용(AFL++가 기록을 밖으로 내주지 않아 수정 필요) 또는 입력 바이트를 바꿔 실행해 분기 결과가 변하는지 보기 | 두 방식의 구현 부담과 정확도를 더 따져 보기로 함 |
+| 2026-12-02 | toz-210 | 역할 분담 | toz-210: 퍼저 구현(방법 1~4, AFL++ 전환), 평가 지표 조사와 정의, 실험 실행. 정우: Team Atlanta(Atlantis) 자료와 AI 비용 절감 논문 조사, 실시간 웹 대시보드. 함께: 단계 인터페이스, 공유 파일 리뷰, 결과 해석 | 서로 다른 파일을 맡아 충돌 없이 병행. 대시보드는 퍼저 산출물을 읽기만 하므로 독립적 |
+| 2026-12-02 | toz-210 | 대시보드 데이터 약속 | 대시보드는 `llm_calls.jsonl`(`log_format.md`)과 AFL++ `fuzzer_stats`, `plot_data`를 읽기만 함. 필드 추가는 결정으로 기록 후 구현 쪽에서 반영. 지표 정의는 `evaluation_metrics.md` 하나를 실험 분석과 대시보드가 같이 씀 | 화면과 실험 결과의 숫자가 어긋나지 않게 |
+| 2026-12-02 | toz-210 | 조사 결과물 형식 | `project_docs/research/<주제>.md`에 출처 / 한 줄 요약 / 차용할 점 / 우리 프로젝트 적용 방법 / 그 자료가 쓴 평가 지표 | 양쪽 AI가 읽고 구현과 지표 정의에 바로 쓸 수 있게 |
+| 2026-12-02 | toz-210 | C. CmpLog 마련 | AFL++ 전환 → **단계적 전환**으로 변경. AFL 2.57b로 시작해 퍼저와 무관한 방법 2, 4, 3을 먼저 구현. AFL++는 대상 하나로 agent 연결이 되는지 반나절 정도 확인한 뒤 전환 여부 결정. 전환하지 않으면 기준선은 원본 HyLLfuzz 그대로 | 처음부터 빌드·벤치마크·기준선 재측정을 다 하는 부담을 피하고 결과를 일찍 보기 위해. 방법 2~4의 코드는 퍼저와 무관해서 나중에 전환해도 버리는 작업이 없음 |
+| 2026-12-02 | toz-210 | 방법 1의 단계 구성 | AFL 2.57b에서는 slice 상수를 사전처럼 넣어 보는 단계를 1단계로 **씀**(앞 결정에서 뺐던 것). AFL++로 전환하면 CmpLog로 대체 | 앞서 뺀 이유는 CmpLog와 같은 일을 두 번 하기 때문이었음. CmpLog가 없으면 중복이 아니고, LLM 전에 비용 없이 시도할 수 있는 단계가 됨 |
+| 2026-12-02 | toz-210 | `AGENTS.md` 구현 방법 1, 3 문구 | 방법 1: "CmpLog로 먼저" → "비용이 없는 방법으로 먼저(AFL 2.57b는 slice 사전, AFL++는 CmpLog)". 방법 3: "CmpLog 기록으로 판별" → "판별 방법 미정" | 목표(싼 방법 먼저, 무관 분기 defer)는 그대로 두고 도구만 열어 두어, 전환 여부와 상관없이 규칙을 다시 고치지 않게. 팀 결정이라 정우 리뷰 후 머지 |
+| 2026-12-02 | toz-210 | 역할 분담 | 2인 분담 → **toz-210 혼자 진행**(구현, 평가 지표, 실험, 조사, 대시보드 모두). 공유 장치(`AGENTS.md`, git 훅, 알림, GitHub Actions)는 그대로 유지 | 계정과 AI 도구가 달라 조율 부담이 컸음. 장치는 혼자일 때도 방해되지 않고, 결정 기록은 보고서·발표 때 근거가 되며, 나중에 누가 합류해도 바로 쓸 수 있음 |
+
+## 2026-12-02
+
+### 저장소 구성 (완료)
+
+- 팀 저장소: `toz-210/P_project`
+  - 태그 `baseline-original`: 원본 HyLLfuzz 커밋(`2f78457`)입니다. 기준선 실험은 이 태그로 재현합니다.
+  - `main`: 기본 브랜치입니다. 원본에서 시작해 PR이 머지된 결과가 쌓입니다.
+  - PR #1 (`feat/claude-sonnet` → `main`, 머지됨): 문서, LLM 입출력 저장 옵션, `.gitignore`
+  - `feat/llm-client`: `claude -p` 교체 작업 브랜치입니다(`main`에서 분기).
+- 원본 대비 변경은 커밋을 나눠서 기록합니다(라이선스 고지는 원본 그대로 유지).
+- `.gitignore`: 실험 출력(`out/`, `llm_io/`, `llm_calls.jsonl`), agent 임시 파일, 인증 파일(`.env`, `*.key` 등), Python 캐시를 제외합니다.
+
+### 조사 결과
+
+- **퍼저는 Google AFL 2.57b입니다(AFL++ 아님).**
+  - 근거: `hyllfuzz/config.h`의 `#define VERSION "2.57b"`, `docs/ChangeLog` 첫 항목, `README.md`의 google/AFL 표기
+  - **CmpLog는 AFL++에만 있는 기능이고, 이 저장소에는 없습니다.** 따라서 구현 방법 1(CmpLog 우선 시도)과 3(CmpLog 기록으로 입력 무관 분기 판별)은 지금 퍼저로는 할 수 없습니다. 아래 미결 질문 C를 참고하세요.
+- **agent와 퍼저는 파일로만 연결됩니다. 퍼저 소스는 수정하지 않았습니다.**
+  - agent → AFL: `<out>/agent/queue/id:NNNNNN,<조건>,<분기>`에 입력을 씁니다. AFL의 `-M` 병렬 동기화(`sync_fuzzers`)가 이 폴더를 훑어, 새 커버리지를 내는 입력만 `master/queue/`에 `sync:agent,src:NNNNNN`으로 가져옵니다.
+  - AFL → agent: agent는 `master/queue/`의 새 시드와 `master/fuzzer_stats`의 `last_path`(정체 판단)만 읽습니다.
+- 원본 프롬프트 흐름의 자세한 내용은 `prompt_flow.md`에 있습니다.
+
+### 확정된 결정
+
+- 프로젝트 목적, 구현할 방법 4가지, 지켜야 할 규칙은 루트의 `CLAUDE.md`에 적었습니다.
+- LLM 호출 기록 형식은 `log_format.md`를 따릅니다.
+  - `prompt_lines`는 프롬프트에 실제로 포함된 슬라이스 코드의 줄 수입니다. 현재는 `sliced_code_lines`와 같은 값입니다.
+- `--save_llm_io` 옵션(기본값 꺼짐)으로 호출마다 프롬프트, 응답, 메타데이터를 저장합니다. 원본 동작에 주는 영향은 solver stats CSV의 열 하나와 info 로그 한 줄뿐입니다.
+
+- **A3:** `llm_calls.jsonl`의 `result`는 원본 방식으로 판정합니다. 시드 저장 뒤 AFL이 `master/queue`로 가져가면 `solved`, 600초 안에 가져가지 않으면 `unsolved`, 호출 실패는 `error`입니다.
+- **B1:** `input_tokens`는 `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`입니다.
+
+### 완료: OpenAI 호출을 `claude -p`로 교체 (구현 완료, 실험 전)
+
+자세한 설계는 `design_llm_client.md`에 있습니다. 요약:
+
+- 호출 함수를 `agent/llm_client.py`로 분리합니다. 퍼저 없이 단독으로 실행하고 테스트할 수 있게 합니다.
+- 실행 옵션은 `claude -p --output-format json --model sonnet --system-prompt <원본 SYSTEM_PROMPT> --tools "" --safe-mode --strict-mcp-config --disable-slash-commands --no-session-persistence`입니다.
+  - 호출마다 빈 임시 폴더에서 실행하고, user 프롬프트는 stdin으로 넘깁니다.
+  - `--bare`는 API 키 인증만 받으므로 쓰지 않습니다.
+- 반환값은 응답 본문, usage 항목 전체, 소요 시간입니다. 실패는 empty / json_parse / timeout / rate_limit / cli_error로 분류하고, 어떤 경우에도 퍼저를 멈추지 않습니다.
+- 모델명(`sonnet`), 타임아웃(300초), 한도 초과 뒤 쿨다운(60초)은 `globals.py`에서 관리합니다.
+- 기존 `save_llm_io`와 메타데이터 수집 코드를 그대로 쓰고, `llm_calls.jsonl`에도 한 줄씩 기록합니다. 금액은 저장하지 않습니다.
+- 프롬프트 내용(`SYSTEM_PROMPT`, `prepare_prompt`)과 응답 파싱 및 시드 저장 코드는 바꾸지 않습니다.
+- 실패 상황(빈 응답, JSON 파싱 실패, 타임아웃, 한도 초과, 비정상 종료)을 가짜 출력으로 재현하는 단위 테스트를 추가합니다.
+
+확인된 제약:
+
+- **`claude -p`에는 temperature, top_p, max_tokens 옵션이 없습니다.** 원본은 temperature 0.5, top_p 1.0, max_tokens 4095였는데, 교체하면 이 설정들을 맞출 수 없습니다. 기준선과 Smart Fuzzer가 같은 호출 함수를 쓰므로 두 퍼저 사이의 비교는 공정하지만, 원본 논문 수치와 직접 비교할 때는 이 차이를 밝혀야 합니다.
+
+## 미결 질문
+
+A(`result` 판정)와 B(`input_tokens` 정의)는 2026-12-02에 확정되어 위 "확정된 결정"과 변경 이력으로 옮겼습니다.
+
+C(CmpLog 마련)는 2026-12-02에 AFL++ 전환으로 정했다가, 같은 날 **단계적 전환**(AFL 2.57b로 시작, AFL++는 가능성 확인 후 결정)으로 바꿨습니다(변경 이력 참고).
+
+### D. 방법 3: 입력과 무관한 분기를 어떻게 판별할까
+
+- 후보 1, CmpLog 기록: `AGENTS.md`의 원래 계획입니다. AFL++의 CmpLog 기록은 퍼저 내부에서만 쓰여서, 꺼내려면 AFL++를 고쳐야 합니다.
+- 후보 2, 입력 바꿔 보기: roadblock에 닿는 입력 몇 개의 바이트를 바꿔 실행하고, 분기 결과가 한 번도 바뀌지 않으면 입력과 무관하다고 봅니다. 지금의 추적 도구로 할 수 있고 LLM 비용이 없습니다. 이 방식을 고르면 `AGENTS.md`의 방법 3 설명도 바꿔야 합니다.
+
+### E. 대시보드 비용 표시
+
+토큰과 호출 횟수만 보여 줄지, API 공개 단가로 계산한 추정 비용도 함께 보여 줄지 정해야 합니다(구독 계정이라 호출당 실제 요금은 없음).

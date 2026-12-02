@@ -3,11 +3,13 @@ The main driver for the fuzzer agent.
 """
 
 import argparse
+import atexit
 import threading
 import signal
 import time
 import task
 import globals
+import llm_log
 import logging
 import os
 
@@ -173,6 +175,21 @@ if __name__ == "__main__":
         os.makedirs(args.llm_io_dir, exist_ok=True)
         globals.set_llm_io_dir(args.llm_io_dir)
         logging.info(f"Saving LLM prompts/responses into {args.llm_io_dir}")
+
+    # one line per LLM call in <agent_out_dir>/llm_calls.jsonl (project_docs/log_format.md)
+    llm_log.init(os.path.join(args.agent_out_dir, "llm_calls.jsonl"),
+                 run_id=os.path.basename(os.path.dirname(os.path.abspath(args.agent_out_dir))),
+                 source_code_dir=args.source_code_dir, fuzzer_stats=args.fuzzer_stats)
+    # calls still waiting for AFL's verdict when the agent ends are recorded as unsolved
+    atexit.register(llm_log.flush_pending)
+
+    def on_sigterm(signum, frame):
+        llm_log.flush_pending()
+        # then terminate the way the agent did before this handler existed
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    signal.signal(signal.SIGTERM, on_sigterm)
 
     # init the agent
     agent = Agent(args.fuzzer_seed_queue, args.fuzzer_stats, args.subject_name,

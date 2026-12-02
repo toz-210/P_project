@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Shared post-merge hook (turned on by scripts/setup.sh): after a pull or
+# merge, show the decisions and shared documents that came in.
+if changes=$("$(git rev-parse --show-toplevel)"/scripts/shared_changes.sh ORIG_HEAD HEAD); then
+  echo ""
+  echo "$changes"
+  echo ""
+fi
+exit 0

@@ -1,0 +1,5 @@
+# The decision log only ever gains rows, so when two people add rows at the
+# same time keep both instead of reporting a conflict. Applies to local
+# merges, rebases and pulls (GitHub's web merge ignores it; see
+# project_docs/design_collaboration.md).
+project_docs/decisions.md merge=union
