@@ -37,7 +37,9 @@ cd agent/AutoBug && make debug       # -O0 -g build of autobug
 
 `hyllfuzz/agent/AutoBug/Makefile` builds the bundled tree-sitter C parser (`parsers/`) and links it into `autobug`. The README in that directory gives a small smoke test: `./autobug test/ test.c:18`.
 
-Python dependency: `openai`. The agent reads `OPENAI_API_KEY` and, optionally, `OPENAI_ORG`. There is no test suite or linter config.
+LLM: the agent calls the Claude Code CLI (`claude -p --output-format json`, Sonnet) through `hyllfuzz/agent/llm_client.py`, so `claude` must be installed and logged in on the machine that runs the agent. No Python packages beyond the standard library are needed. Model, timeouts and the rate-limit cooldown are in `hyllfuzz/agent/globals.py`. `python3 hyllfuzz/agent/llm_client.py "<prompt>"` sends one prompt without the fuzzer. Every call is recorded in `<out>/agent/llm_calls.jsonl` (`project_docs/log_format.md`) by `hyllfuzz/agent/llm_log.py`.
+
+Tests: `python3 -m unittest discover hyllfuzz/agent/tests` (the CLI is faked; no real calls). There is no linter config.
 
 ## Preparing a subject (two builds per target)
 

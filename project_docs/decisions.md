@@ -13,6 +13,10 @@ Claude Code 세션에서 논의하고 정한 내용을 팀원과 공유하기 �
 | 2026-12-02 | `log_format.md` | "기록 직후 flush" → "결과 확정 직후 flush", `ts`는 호출이 끝난 시각 | A3 때문에 `solved`/`unsolved`가 몇 분 뒤에 정해짐 |
 | 2026-12-02 | `claude -p` 교체 | 계획 → 설계 확정(`design_llm_client.md`), 구현 전 | A3, B1 반영 |
 | 2026-12-02 | 기록·공유 방식 | 결정이 바뀌면 이 표에 추가하고, push 전에 Claude Code 훅이 이 파일 갱신 여부를 확인(바뀐 결정이 없으면 `No-Decision-Change:` 트레일러). PR 템플릿에 "바뀐 결정" 칸 추가 | 대화 기록은 사라지므로, 생각의 흐름을 저장소와 PR에 남기고 팀원이 PR 알림으로 바뀐 결정을 받아 보게 하려고 |
+| 2026-12-02 | `claude -p` 교체 | 설계 확정 → **구현 완료**(실험 전). 단위 테스트 22개 통과, 단독 실제 호출 확인 | `design_llm_client.md` 9절 |
+| 2026-12-02 | 늦은 수용 판정 | AFL이 결과 대기 시간(600초)을 넘겨 가져간 시드는 `unsolved`로 기록. 기준은 `master/queue` 파일의 수정 시각 | `Cond_Tracker`가 180초마다 돌아서, 파일 시각을 보지 않으면 600~780초 사이의 수용이 `solved`로 잘못 잡힘 |
+| 2026-12-02 | 한도 초과 판별 | `api_error_status == 429`이거나 메시지에 rate limit, usage limit, 429, overloaded 등이 있으면 한도 초과 | 실제 한도 초과 출력은 재현하지 못함. 실험 중 실제 형식을 보고 다시 확인 |
+| 2026-12-02 | 원본 `signal_handler` 버그 | 이번에는 고치지 않음(SIGINT 처리는 원본 그대로). SIGTERM 처리만 새로 추가 | 원본 동작 변경은 따로 논의하기로 함 |
 
 ## 2026-12-02
 
@@ -46,7 +50,7 @@ Claude Code 세션에서 논의하고 정한 내용을 팀원과 공유하기 �
 - **A3:** `llm_calls.jsonl`의 `result`는 원본 방식으로 판정합니다. 시드 저장 뒤 AFL이 `master/queue`로 가져가면 `solved`, 600초 안에 가져가지 않으면 `unsolved`, 호출 실패는 `error`입니다.
 - **B1:** `input_tokens`는 `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`입니다.
 
-### 진행 중: OpenAI 호출을 `claude -p`로 교체 (설계 확정, 구현 전)
+### 완료: OpenAI 호출을 `claude -p`로 교체 (구현 완료, 실험 전)
 
 자세한 설계는 `design_llm_client.md`에 있습니다. 요약:
 

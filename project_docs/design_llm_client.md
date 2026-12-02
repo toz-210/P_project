@@ -1,6 +1,6 @@
 # 설계: LLM 호출을 `claude -p`로 교체
 
-- 상태: 설계 확정, 구현 전 (2026-12-02)
+- 상태: 구현 완료, 실험 전 (2026-12-02)
 - 작업 브랜치: `feat/llm-client`
 - 관련 문서: `decisions.md`(결정 이력), `log_format.md`(기록 형식), `prompt_flow.md`(원본 흐름)
 
@@ -65,10 +65,11 @@ claude -p --output-format json --model sonnet \
 
 **지원되지 않는 원본 설정:** `claude -p`에는 temperature, top_p, max_tokens 옵션이 없습니다. 원본은 각각 0.5, 1.0, 4095였는데, 교체하면 Claude Code 기본값을 씁니다. meta 파일에는 이 세 값을 `null`로 기록합니다.
 
-**구현 전에 확인할 것(실제 호출 1회):**
-- JSON 출력의 실제 필드 이름(`result`, `is_error`, `subtype`, `usage`, `duration_ms` 등)
-- `--safe-mode`가 `-p`와 함께 동작하는지
-- 한도 초과 시 출력 형식
+**실제 호출로 확인한 것 (2026-12-02):**
+- 위 옵션 조합으로 정상 응답합니다. `--safe-mode`도 `-p`와 함께 동작합니다.
+- 짧은 질문의 입력 토큰이 약 630개입니다. Claude Code 기본 시스템 프롬프트가 원본 `SYSTEM_PROMPT`로 대체됐다는 뜻입니다(기본 프롬프트였다면 수만 개).
+- JSON 출력 필드: `result`, `is_error`, `subtype`, `stop_reason`, `api_error_status`, `usage`(`input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens` 외), `modelUsage`(키가 실제 모델 ID, 예: `claude-sonnet-5-5`), `duration_ms`, `total_cost_usd`(저장하지 않음).
+- 한도 초과 출력은 실제로 재현하지 못했습니다. `api_error_status == 429`이거나 메시지에 rate limit, usage limit, 429, overloaded 등이 있으면 한도 초과로 봅니다. 실험 중 실제 형식을 보면 이 규칙을 다시 확인해야 합니다.
 
 ## 4. 설정값 (`globals.py`)
 
@@ -134,8 +135,21 @@ claude -p --output-format json --model sonnet \
 - **원본 버그(이번 작업 범위 밖):** `Agent.signal_handler`는 인자를 `self` 하나만 받아서, SIGINT가 오면 `TypeError`가 납니다. SIGTERM 처리를 추가할 때 같은 방식으로 함께 고칠지 정해야 합니다.
 - **CmpLog(미결 질문 C):** 이 작업과 별개로 남아 있습니다.
 
-## 9. 구현 후 채울 내용
+## 9. 구현 결과 (2026-12-02)
 
-- 동작 방식 3~5줄
-- 단위 테스트 결과
-- 실제 호출 1회에서 확인한 JSON 필드와 한도 초과 출력
+**동작 방식**
+1. 정체 때 `prompt.generate_input_to_cond`가 원본과 같은 system/user 프롬프트를 만들고 `llm_client.call_llm`에 넘깁니다. `call_llm`은 빈 임시 폴더에서 `claude -p`를 실행하고, 응답 본문, usage 전체, 소요 시간을 돌려줍니다. 실패하면 예외 대신 `error_kind`를 채워 돌려줍니다.
+2. 호출이 실패하거나 응답에 `my_answer` 블록이 없으면, `llm_calls.jsonl`에 `result: error` 줄을 바로 씁니다. 실패한 호출의 토큰도 기록합니다.
+3. 입력을 만들면 `agent/queue/id:N,...`에 저장하고, 그 호출을 대기 목록에 `N`으로 올립니다. `Cond_Tracker`가 `master/queue`에서 `sync:agent,src:N`을 발견하면 `solved`, 600초 안에 발견하지 못하면 `unsolved`로 한 줄을 씁니다.
+4. 한도 초과가 나면 60초 동안 다음 호출을 미루고, 그동안 기다린 시간을 다음 줄의 `wait_sec`에 남깁니다. agent가 끝나면(SIGTERM 또는 정상 종료) 대기 중인 호출을 `unsolved`로 기록합니다.
+
+**바뀐 파일:** `agent/llm_client.py`(새 파일), `agent/llm_log.py`(새 파일), `agent/tests/test_llm_client.py`(새 파일), `agent/prompt.py`, `agent/task.py`, `agent/main.py`, `agent/globals.py`
+
+**테스트:** `python3 -m unittest discover hyllfuzz/agent/tests`로 22개를 실행했고, 모두 통과했습니다. CLI 출력은 가짜로 바꿔 넣습니다.
+- `call_llm`: 정상 응답, 빈 응답(본문 공백, stdout 없음), JSON 파싱 실패(깨진 JSON, 객체가 아닌 JSON), 타임아웃, 한도 초과(JSON의 429, usage limit 문구, stderr의 429), 기타 CLI 오류, CLI 미설치, 한도 초과 뒤 쿨다운과 `wait_sec`, 명령줄 옵션과 빈 임시 폴더
+- `generate_input_to_cond`부터 jsonl까지: 실패 5종이 각각 예외 없이 `error` 한 줄로 기록되는지, 실패한 호출의 토큰 기록, 성공 후 AFL 수용 → `solved`, 시간 초과 → `unsolved`, 늦은 수용 → `unsolved`, 종료 시 → `unsolved`
+- 기록 형식: 14개 필드가 모두 있는지, `roadblock` 상대 경로, `fuzzer_stats` 기준 `elapsed_sec`
+
+**실제 확인:** `python3 hyllfuzz/agent/llm_client.py "<질문>"`으로 단독 실행해, 응답과 토큰 수를 정상적으로 받았습니다. 퍼저 전체를 돌리는 실험은 아직 하지 않았습니다(Linux 환경 필요).
+
+**아직 확인하지 못한 것:** 실제 한도 초과 출력 형식, SIGTERM 처리를 실제 `run.py` 종료로 시험하는 것, 퍼저와 함께 돌렸을 때 `solved` 판정
