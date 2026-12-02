@@ -94,9 +94,9 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
   | 담당 | 범위 | 담당 폴더 |
   |---|---|---|
   | A (원영, `toz-210`): 퍼저 안 | agent 코드 전체(구현할 방법 1~4), 기반 퍼저, Linux 실행 | `hyllfuzz/` |
-  | B (정우): 퍼저 밖 | 로그 검증, 비용 계산, 커버리지 측정, 통계와 그래프, 실험 실행기, 대시보드 | `eval/`, `dashboard/` |
+  | B (정우, `HelloWorld978`): 퍼저 밖 | 로그 검증, 비용 계산, 커버리지 측정, 통계와 그래프, 실험 실행기, 대시보드 | `eval/`, `dashboard/` |
 
-- 작업을 시작할 때 지금 사용자가 어느 담당인지 확인한다(`git config user.name`으로 판단하고, 알 수 없으면 사용자에게 묻는다).
+- 작업을 시작할 때 지금 사용자가 어느 담당인지 확인한다. `git config user.name`이나 GitHub 계정이 `toz-210`이면 A, `HelloWorld978`이면 B다. 둘 중 어느 쪽인지 알 수 없으면 사용자에게 묻는다.
 - 상대 담당의 폴더에 있는 파일은 수정하지 않는다. 고칠 곳을 발견하면 수정하지 말고, 무엇을 왜 바꿔야 하는지 사용자에게 알려서 상대 담당에게 전달하게 한다.
 - 두 담당을 연결하는 인터페이스는 다음 파일이다: `<out>/agent/llm_calls.jsonl`(형식은 `project_docs/log_format.md`), `<out>/master/queue/`, `<out>/master/fuzzer_stats`, `<out>/master/plot_data`, 예시 데이터 `eval/fixtures/`.
 - 분담과 인터페이스는 2026-12-02에 확정되었다. 이후 인터페이스(위 파일의 형식, `log_format.md`, `eval/fixtures/`)나 기준 문서(`project_docs/eval_tasks.md`, `project_docs/evaluation_metrics.md`, 이 절)를 바꿀 때는 `decisions.md`에 기록하고 상대 담당이 PR을 승인한 뒤에 머지한다. 담당 폴더 안의 변경은 상대의 승인 없이 진행해도 된다.
