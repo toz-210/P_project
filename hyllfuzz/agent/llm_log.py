@@ -6,6 +6,10 @@ A call whose generated seed was saved is kept pending until its result is
 known: AFL imports the seed (`sync:agent,src:<id>` in the master queue) ->
 solved, or the result timeout passes -> unsolved. Failed calls are written at
 once with result "error". Every line is flushed as soon as it is written.
+
+A pending call may carry an `on_result(result)` callback (method 2 counts
+failures with it). It runs after the record is written and outside this
+module's lock, and it is not called for calls flushed when the run ends.
 """
 import datetime
 import json
@@ -13,7 +17,7 @@ import logging
 import os
 import threading
 import time
-from typing import Optional
+from typing import Callable, Optional
 
 FIELDS = ("ts", "elapsed_sec", "run_id", "roadblock", "decision", "reason", "model",
           "input_tokens", "output_tokens", "prompt_lines", "latency_sec", "wait_sec",
@@ -26,7 +30,7 @@ _source_code_dir: Optional[str] = None
 _fuzzer_stats: Optional[str] = None
 _agent_start_time: float = time.time()
 _fuzzer_start_time: Optional[float] = None
-# agent seed id -> (record, wall time the call ended)
+# agent seed id -> (record, wall time the call ended, on_result callback or None)
 _pending: dict = {}
 
 
@@ -129,12 +133,22 @@ def write_record(record: dict) -> None:
             logging.error(f"Failed to write llm_calls.jsonl: {e}")
 
 
-def add_pending(seed_id: int, record: dict, call_end_time: Optional[float] = None) -> None:
+def add_pending(seed_id: int, record: dict, call_end_time: Optional[float] = None,
+                on_result: Optional[Callable[[str], None]] = None) -> None:
     """
     Keep a call whose seed `id:<seed_id>` was saved until AFL's verdict is known.
     """
     with _lock:
-        _pending[int(seed_id)] = (record, time.time() if call_end_time is None else call_end_time)
+        _pending[int(seed_id)] = (record, time.time() if call_end_time is None else call_end_time,
+                                  on_result)
+
+
+def _notify(callbacks: list) -> None:
+    for on_result, result in callbacks:
+        try:
+            on_result(result)
+        except Exception as e:
+            logging.error(f"Result callback failed: {e}")
 
 
 def pending_count() -> int:
@@ -153,12 +167,14 @@ def resolve_imported(seed_id: int, imported_at: Optional[float] = None,
         entry = _pending.pop(int(seed_id), None)
         if entry is None:
             return False
-        record, call_end_time = entry
+        record, call_end_time, on_result = entry
         late = (timeout_sec is not None and imported_at is not None
                 and imported_at - call_end_time > timeout_sec)
         record["result"] = "unsolved" if late else "solved"
         write_record(record)
-        return True
+    if on_result is not None:
+        _notify([(on_result, record["result"])])
+    return True
 
 
 def expire_pending(timeout_sec: float, now: Optional[float] = None) -> int:
@@ -166,13 +182,17 @@ def expire_pending(timeout_sec: float, now: Optional[float] = None) -> int:
     Record pending calls older than `timeout_sec` as unsolved. Returns how many.
     """
     now = time.time() if now is None else now
+    callbacks = []
     with _lock:
-        expired = [sid for sid, (_, end) in _pending.items() if now - end > timeout_sec]
+        expired = [sid for sid, (_, end, _) in _pending.items() if now - end > timeout_sec]
         for sid in sorted(expired):
-            record, _ = _pending.pop(sid)
+            record, _, on_result = _pending.pop(sid)
             record["result"] = "unsolved"
             write_record(record)
-        return len(expired)
+            if on_result is not None:
+                callbacks.append((on_result, "unsolved"))
+    _notify(callbacks)
+    return len(expired)
 
 
 def flush_pending() -> int:
@@ -182,7 +202,7 @@ def flush_pending() -> int:
     with _lock:
         count = len(_pending)
         for sid in sorted(_pending):
-            record, _ = _pending[sid]
+            record = _pending[sid][0]
             record["result"] = "unsolved"
             write_record(record)
         _pending.clear()

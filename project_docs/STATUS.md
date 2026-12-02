@@ -6,26 +6,25 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-03, Claude Code (toz-210) — 정우와 분담·판정 기준 합의, 방법 2 설계안(2차)
+마지막 갱신: 2026-12-03, Claude Code (toz-210) — 방법 2 구현
 
 ## 한 줄 요약
 
-HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업까지 끝났고, 다음은 비용 절감 방법 2입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
+HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커버리지(2순위)를 유지하는 Smart Fuzzer를 개발 중입니다. LLM 호출을 `claude -p`(Sonnet)로 바꾸고 모든 호출을 기록하는 작업, 방법 2(최소 문맥에서 확장, 5회 상한)까지 끝났고, 다음은 Linux 실제 실행과 방법 3·4 설계입니다. **기반 퍼저는 원본과 같은 AFL 2.57b로 고정**했고 CmpLog는 쓰지 않습니다(근거: `project_docs/design_base_fuzzer.md`). **2026-12-07(월)이 중간 평가**이며, 그 전까지는 평가에서 보여 줄 것을 우선합니다.
 
 담당은 둘로 나눕니다(2026-12-02 확정, 2026-12-03 정우 합의. 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
 ## 지금 하고 있는 일
 
-- **A: 방법 2 설계안(2차) 작성 완료, 사용자 결정 4개 대기.** `project_docs/design_context_escalation.md` 8절(레벨 표, 결과 대기 중 재선택 금지, 프롬프트 규칙, 원본 조건 제거 규칙 대신 5회 상한). 답을 받으면 구현 시작. 로그 형식은 바뀌지 않아 B와 맞출 인터페이스 변경 없음
+- **A: 방법 2 구현 완료**(`agent/roadblock_state.py`, 단위 테스트 16개 추가, 전체 40개 통과). 실제 퍼저로는 아직 안 돌려 봄
 
 ## 다음 할 일
 
 중간 평가(12/7) 전:
 
-1. A: 방법 2 결정 4개 받기(`design_context_escalation.md` 8절)
 2. A: 정우에게 `eval_tasks.md`, `evaluation_metrics.md`, `eval/fixtures/README.md`(기대값 포함), `scripts/run_one.sh` 전달
-3. A: 방법 2 구현(결정 4개를 받은 뒤), 테스트, 설계 문서 확정 (12/4)
-4. A: Linux에서 퍼저 전체 실행 1회, 실제 한도 초과 출력 형식 확인 (장비 확보 시, 12/5)
+3. A: 방법 3(입력 무관 분기 판별)과 방법 4(묶음 호출) 설계
+4. A: Linux에서 퍼저 전체 실행 1회(`run_one.sh`로 `hyllfuzz`, `smart --methods m2`), 실제 한도 초과 출력 형식, 방법 2의 레벨별 해결률 확인 (장비 확보 시, 12/5)
 5. B: 발표 PPT 초안 (12/4), 대시보드 1차 화면 (12/6)
 6. A, B: PPT 완성, 발표 연습 (12/6)
 
@@ -49,6 +48,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - 로그 필드 3개(`cache_write_tokens`, `cache_read_tokens`, `context_level`) 구현, 단위 테스트 24개. `eval/fixtures/results/jq/smart/01/` 예시 데이터 제공
 - 기반 퍼저 검토: AFL++ 확정(PR #10) 후 전환 구현(PR #11)까지 했으나, 결과 해석·기준선·일정 문제로 AFL 2.57b로 고정. PR #11은 닫음. 근거는 `design_base_fuzzer.md`
 - `scripts/run_one.sh`, `scripts/targets/jq.env`, `run.py --no_agent`/`--run_id`, agent `--run_id`. 테스트 7개(가짜 퍼저)
+- 방법 2: `agent/roadblock_state.py`(레벨 0→1→2, roadblock당 5회 상한과 `skip` 기록, 결과 대기 중 재선택 금지, 환경 오류 60초 대기). 꺼지면 원본과 같음
 
 ## 아직 정하지 않은 것
 
@@ -64,6 +64,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-03 · Claude Code (방법 2 구현)
+- 결정 4개를 추천안으로 확정하고 `decisions.md`에 기록
+- `roadblock_state.py` 추가, `task.py`(레벨별 slice, `run_escalating`), `prompt.py`(`context_level` 기록, 결과 알림), `llm_log.py`(판정 콜백), `globals.py`(설정, 선택 제외) 수정. 프롬프트 문구는 그대로
+- 단위 테스트 16개 추가(레벨, 세는 실패, skip, 재선택 금지, 환경 오류 대기, 꺼졌을 때 원본과 같음, 스레드). 전체 40개 통과
+- 남은 것: Linux 실제 실행에서 레벨별 해결률 확인 후 레벨 표 조정
 
 ### 2026-12-03 · Claude Code (정우 합의 기록, 방법 2 설계안)
 - PR #12(AFL 2.57b 고정, `run_one.sh`)를 사후 승인 조건으로 머지
