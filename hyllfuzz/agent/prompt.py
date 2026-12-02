@@ -106,14 +106,17 @@ def save_llm_io(messages: list, response_text, meta: dict) -> None:
 
 def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target: str,
                            sliced_code_lines: int = None, cond_key: str = None,
-                           attempt=None) -> bool:
+                           attempt=None, extra_instruction: str = None) -> bool:
     """
     Generate the input based on the sliced code and the branch.
     `attempt` (method 2, roadblock_state.Attempt) gets the context level for the
     log and is told how each call ended; None keeps the original behaviour.
+    `extra_instruction` (method 4) is appended to the original prompt text.
     """
     roadblock = llm_log.roadblock_from_cond_key(cond_key)
     prompt = prepare_prompt(sliced_code_path, seed_path)
+    if extra_instruction:
+        prompt += extra_instruction
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},

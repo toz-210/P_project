@@ -6,6 +6,7 @@ import globals
 import llm_log
 import dict_stage
 import input_probe
+import lookahead
 import prompt
 import roadblock_state
 import utils
@@ -188,6 +189,12 @@ class Cond_Solver:
             if attempt is not None:
                 attempt.on_slice_failed()
             return False
+        extra_instruction = None
+        if lookahead.enabled():
+            # method 4: show the checks right behind this one
+            if lookahead.append_to_slice(sliced_code_path, cond_key,
+                                         attempt.level if attempt is not None else None):
+                extra_instruction = lookahead.PROMPT_SENTENCE
 
         # Step 3: prompt the LLM to generate new inputs
 
@@ -208,7 +215,7 @@ class Cond_Solver:
 
         res = prompt.generate_input_to_cond(
             sliced_code_path, seed_path, solving_target, sliced_code_lines, cond_key,
-            attempt=attempt)
+            attempt=attempt, extra_instruction=extra_instruction)
         globals.incre_total_prompting_times()
         cut_time = time.time()
         duration = cut_time - start_time
