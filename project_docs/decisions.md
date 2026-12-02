@@ -1,0 +1,73 @@
+# 논의 및 결정 기록
+
+Claude Code 세션에서 논의하고 정한 내용을 팀원과 공유하기 위해 정리한 문서입니다. 확정된 결정과 아직 정하지 않은 질문을 구분해 적습니다.
+
+## 2026-12-02
+
+### 저장소 구성 (완료)
+
+- 팀 저장소: `toz-210/P_project`
+  - `main`: 원본 HyLLfuzz 그대로입니다(커밋 `2f78457`). 기본 브랜치입니다.
+  - 태그 `baseline-original`: `main`과 같은 원본 커밋입니다. 기준선 실험은 이 태그로 재현합니다.
+  - `feat/claude-sonnet`: 팀의 변경 사항을 올리는 작업 브랜치입니다.
+  - PR #1 (`feat/claude-sonnet` → `main`): 문서, LLM 입출력 저장 옵션, `.gitignore`
+- 원본 대비 변경은 커밋을 나눠서 기록합니다(라이선스 고지는 원본 그대로 유지).
+- `.gitignore`: 실험 출력(`out/`, `llm_io/`, `llm_calls.jsonl`), agent 임시 파일, 인증 파일(`.env`, `*.key` 등), Python 캐시를 제외합니다.
+
+### 조사 결과
+
+- **퍼저는 Google AFL 2.57b입니다(AFL++ 아님).**
+  - 근거: `hyllfuzz/config.h`의 `#define VERSION "2.57b"`, `docs/ChangeLog` 첫 항목, `README.md`의 google/AFL 표기
+  - **CmpLog는 AFL++에만 있는 기능이고, 이 저장소에는 없습니다.** 따라서 구현 방법 1(CmpLog 우선 시도)과 3(CmpLog 기록으로 입력 무관 분기 판별)은 지금 퍼저로는 할 수 없습니다. 아래 미결 질문 C를 참고하세요.
+- **agent와 퍼저는 파일로만 연결됩니다. 퍼저 소스는 수정하지 않았습니다.**
+  - agent → AFL: `<out>/agent/queue/id:NNNNNN,<조건>,<분기>`에 입력을 씁니다. AFL의 `-M` 병렬 동기화(`sync_fuzzers`)가 이 폴더를 훑어, 새 커버리지를 내는 입력만 `master/queue/`에 `sync:agent,src:NNNNNN`으로 가져옵니다.
+  - AFL → agent: agent는 `master/queue/`의 새 시드와 `master/fuzzer_stats`의 `last_path`(정체 판단)만 읽습니다.
+- 원본 프롬프트 흐름의 자세한 내용은 `prompt_flow.md`에 있습니다.
+
+### 확정된 결정
+
+- 프로젝트 목적, 구현할 방법 4가지, 지켜야 할 규칙은 루트의 `CLAUDE.md`에 적었습니다.
+- LLM 호출 기록 형식은 `log_format.md`를 따릅니다.
+  - `prompt_lines`는 프롬프트에 실제로 포함된 슬라이스 코드의 줄 수입니다. 현재는 `sliced_code_lines`와 같은 값입니다.
+- `--save_llm_io` 옵션(기본값 꺼짐)으로 호출마다 프롬프트, 응답, 메타데이터를 저장합니다. 원본 동작에 주는 영향은 solver stats CSV의 열 하나와 info 로그 한 줄뿐입니다.
+
+### 진행 예정: OpenAI 호출을 `claude -p`로 교체 (승인 대기)
+
+계획 요약:
+
+- 호출 함수를 `agent/llm_client.py`로 분리합니다. 퍼저 없이 단독으로 실행하고 테스트할 수 있게 합니다.
+- 실행 옵션은 `claude -p --output-format json --model sonnet --system-prompt <원본 SYSTEM_PROMPT> --tools "" --safe-mode --strict-mcp-config --disable-slash-commands --no-session-persistence`입니다.
+  - 호출마다 빈 임시 폴더에서 실행하고, user 프롬프트는 stdin으로 넘깁니다.
+  - `--bare`는 API 키 인증만 받으므로 쓰지 않습니다.
+- 반환값은 응답 본문, usage 항목 전체, 소요 시간입니다. 실패는 empty / json_parse / timeout / rate_limit / cli_error로 분류하고, 어떤 경우에도 퍼저를 멈추지 않습니다.
+- 모델명(`sonnet`), 타임아웃(300초), 한도 초과 뒤 쿨다운(60초)은 `globals.py`에서 관리합니다.
+- 기존 `save_llm_io`와 메타데이터 수집 코드를 그대로 쓰고, `llm_calls.jsonl`에도 한 줄씩 기록합니다. 금액은 저장하지 않습니다.
+- 프롬프트 내용(`SYSTEM_PROMPT`, `prepare_prompt`)과 응답 파싱 및 시드 저장 코드는 바꾸지 않습니다.
+- 실패 상황(빈 응답, JSON 파싱 실패, 타임아웃, 한도 초과, 비정상 종료)을 가짜 출력으로 재현하는 단위 테스트를 추가합니다.
+
+확인된 제약:
+
+- **`claude -p`에는 temperature, top_p, max_tokens 옵션이 없습니다.** 원본은 temperature 0.5, top_p 1.0, max_tokens 4095였는데, 교체하면 이 설정들을 맞출 수 없습니다. 기준선과 Smart Fuzzer가 같은 호출 함수를 쓰므로 두 퍼저 사이의 비교는 공정하지만, 원본 논문 수치와 직접 비교할 때는 이 차이를 밝혀야 합니다.
+
+## 미결 질문
+
+### A. `llm_calls.jsonl`의 `result`(solved/unsolved)를 언제, 어떻게 판정할까
+
+호출이 끝나는 시점에는 생성한 입력이 분기를 뒤집었는지 알 수 없습니다. 원본은 AFL이 입력을 받아들였는지(`sync:agent`)로 나중에 확인합니다.
+
+- **A1. 호출 직후 직접 검증:** 생성한 입력을 AutoTrace 바이너리로 실행하고 `autobug get-branch`로 목표 분기가 새로 커버됐는지 확인합니다. 결과를 바로 알 수 있지만 원본에 없던 실행이 추가됩니다.
+- **A2. 호출 시점 기록만:** 입력을 만들면 `unsolved`, 실패하면 `error`로 기록하고, 판정은 나중 작업으로 미룹니다.
+- **A3. 원본 방식 그대로(현재 추천):** `Cond_Tracker`가 `sync:agent,src:<번호>`를 발견하면 `solved`, 정해 둔 시간(예: 10분) 안에 들어오지 않으면 `unsolved`로 기록합니다. 추가 실행이 없고 원본과 판정 기준이 같습니다. 대신 `log_format.md`의 "기록 직후 flush"를 "결과 확정 직후 flush"로 고쳐야 합니다.
+
+어느 방식이든 AFL 2.57b는 항목별 새 edge 수를 남기지 않으므로, `new_edges`는 별도 방법(예: `afl-showmap`과 `fuzz_bitmap` 비교)이 필요합니다.
+
+### B. `input_tokens`의 정의
+
+Claude 출력의 usage는 `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`로 나뉩니다.
+
+- **B1(추천):** 세 값을 합해 "모델이 실제로 읽은 입력 토큰"으로 기록합니다. 원본 항목은 meta 파일에 모두 남깁니다.
+- **B2:** `input_tokens` 값만 그대로 씁니다.
+
+### C. CmpLog를 어떻게 마련할까
+
+구현 방법 1과 3은 CmpLog가 필요한데, 지금 퍼저(AFL 2.57b)에는 없습니다. 퍼저를 AFL++로 바꿀지, 비슷한 기능을 직접 만들지 정해야 합니다. 퍼저를 바꾸면 기준선도 같은 퍼저 위에서 다시 측정해야 합니다.
