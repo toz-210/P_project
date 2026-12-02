@@ -29,6 +29,10 @@ RUN apt-get update && apt-get install -y \
     clang++-12 \
     llvm-12-dev \
     llvm-12 \
+    clang-14 \
+    llvm-14-dev \
+    llvm-14 \
+    lld-14 \
     xxd \
     unzip \
     automake \
@@ -50,10 +54,14 @@ RUN git clone https://github.com/jqlang/jq.git && \
     cp -r jq jq-ori && \
     cp -r jq jq-gcovr
 
-# Build AFL
+# Build AFL 2.57b (original HyLLfuzz base; auxiliary experiment only)
 ARG HYLLFUZZ_HOST_DIR 
 COPY ${HYLLFUZZ_HOST_DIR} /hyllfuzz
 RUN cd /hyllfuzz/ && make && cd llvm_mode && make && cd .. && make install
+
+# Build AFL++ (base fuzzer of every experiment group; needs LLVM >= 14)
+RUN cd /hyllfuzz/aflpp && LLVM_CONFIG=llvm-config-14 CC=clang-14 CXX=clang++-14 ./build.sh
+ENV AFLPP_DIR=/hyllfuzz/aflpp/AFLplusplus
 
 # Build e9patch/tool
 WORKDIR /hyllfuzz/agent/AutoBug
@@ -68,6 +76,24 @@ RUN mkdir -p ${SUBJECTS_DIR}/bins/afl && \
     ./configure --disable-shared --disable-maintainer-mode && \
     make -j$(nproc) && \
     cp jq ${SUBJECTS_DIR}/bins/afl/
+
+# Build jq with AFL++ instrumentation, then the CmpLog build (AFL_LLVM_CMPLOG=1)
+RUN cp -r ${SUBJECTS_DIR}/jq-ori ${SUBJECTS_DIR}/jq-aflpp && \
+    cp -r ${SUBJECTS_DIR}/jq-ori ${SUBJECTS_DIR}/jq-cmplog
+WORKDIR ${SUBJECTS_DIR}/jq-aflpp
+RUN mkdir -p ${SUBJECTS_DIR}/bins/aflpp && \
+    autoreconf -fi && \
+    CC=${AFLPP_DIR}/afl-clang-fast CXX=${AFLPP_DIR}/afl-clang-fast++ \
+    ./configure --disable-shared --disable-maintainer-mode && \
+    make -j$(nproc) && \
+    cp jq ${SUBJECTS_DIR}/bins/aflpp/
+WORKDIR ${SUBJECTS_DIR}/jq-cmplog
+RUN mkdir -p ${SUBJECTS_DIR}/bins/cmplog && \
+    autoreconf -fi && \
+    AFL_LLVM_CMPLOG=1 CC=${AFLPP_DIR}/afl-clang-fast CXX=${AFLPP_DIR}/afl-clang-fast++ \
+    ./configure --disable-shared --disable-maintainer-mode && \
+    AFL_LLVM_CMPLOG=1 make -j$(nproc) && \
+    cp jq ${SUBJECTS_DIR}/bins/cmplog/
 
 # Build jq with gcovr instrumentation
 WORKDIR ${SUBJECTS_DIR}/jq-gcovr
