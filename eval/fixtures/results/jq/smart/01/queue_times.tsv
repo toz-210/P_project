@@ -1,0 +1,11 @@
+name	mtime
+id:000000,orig:seed1.json	1796180400
+id:000001,orig:seed2.json	1796180400
+id:000002,src:000000,op:havoc,rep:2,+cov	1796180441
+id:000003,src:000000,op:flip1,pos:3,+cov	1796180495
+id:000004,src:000001,op:arith8,pos:1,val:+3	1796180710
+id:000005,src:000002+000001,op:splice,rep:4,+cov	1796181520
+id:000006,sync:agent,src:000000	1796182385
+id:000007,src:000006,op:havoc,rep:8,+cov	1796182800
+id:000008,sync:agent,src:000003	1796183410
+id:000009,src:000008,op:havoc,rep:2	1796185600

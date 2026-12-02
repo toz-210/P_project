@@ -1,0 +1,21 @@
+{
+  "run_id": "jq-smart-01",
+  "target": "jq",
+  "fuzzer": "smart",
+  "rep": 1,
+  "commit": "3091554d4079be77a636c57d67317f481361478f",
+  "base_fuzzer": "AFL 2.57b",
+  "model": "claude-sonnet-5-5",
+  "methods": {
+    "m1": false,
+    "m2": true,
+    "m3": true,
+    "m4": false
+  },
+  "seed_dir": "fixture: two hand-written JSON seeds (seed1.json, seed2.json)",
+  "duration_sec": 7200,
+  "cores": 1,
+  "start_ts": "2026-12-02T12:00:00+09:00",
+  "end_ts": "2026-12-02T14:00:00+09:00",
+  "machine": "fixture: hand-made example data, not a real run"
+}
