@@ -24,6 +24,7 @@ import input_probe  # noqa: E402
 import llm_log  # noqa: E402
 import roadblock_state  # noqa: E402
 import task  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_input_probe import FAKE_SUBJECT, write_script  # noqa: E402
 
 # parse.c:42 takes branch 2 only if the input holds "MAGIC" or 0xdeadbeef (little-endian)

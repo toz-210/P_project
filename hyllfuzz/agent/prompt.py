@@ -106,15 +106,21 @@ def save_llm_io(messages: list, response_text, meta: dict) -> None:
 
 def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target: str,
                            sliced_code_lines: int = None, cond_key: str = None,
-                           attempt=None, extra_instruction: str = None) -> bool:
+                           attempt=None, extra_instruction: str = None,
+                           answerer=None) -> bool:
     """
     Generate the input based on the sliced code and the branch.
     `attempt` (method 2, roadblock_state.Attempt) gets the context level for the
     log and is told how each call ended; None keeps the original behaviour.
     `extra_instruction` (method 4) is appended to the original prompt text.
+    `answerer` (method 5, generator.Answerer): the answer instruction asks for a
+    generator program, and the answerer turns the response into the input.
     """
     roadblock = llm_log.roadblock_from_cond_key(cond_key)
     prompt = prepare_prompt(sliced_code_path, seed_path)
+    if answerer is not None:
+        import generator
+        prompt = generator.generator_prompt(prompt)
     if extra_instruction:
         prompt += extra_instruction
 
@@ -192,9 +198,20 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
         save_llm_io(messages, result.text, meta)
         answer = result.text.strip()
 
+        if answerer is not None:
+            # method 5: run the generator program and pick one of its inputs
+            answer = answerer.answer(answer)
+            answerer.save_program(meta["call_id"])
+            if answer is None:
+                record["result"] = "error"
+                llm_log.write_record(record)
+                if attempt is not None:
+                    attempt.on_bad_answer()
+                res_list.append(False)
+                continue
         # Search the part ```answer: <Put Generated Input here>``` from the answer
         # and extract the generated input content if found
-        if "```my_answer: " not in answer:
+        elif "```my_answer: " not in answer:
             logging.error("No answer found in the response")
             record["result"] = "error"
             llm_log.write_record(record)
@@ -202,14 +219,15 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
                 attempt.on_bad_answer()
             res_list.append(False)
             continue
-        answer = answer.split("```my_answer: ")[1].split("```")[0]
-        # answer = eval(answer)
-        try:
-            answer = ast.literal_eval(answer)
-            if isinstance(answer, str):
-                answer = bytes(answer, 'utf-8')
-        except Exception as e:
-            logging.error(f"Failed to evaluate the answer: {e}")
+        else:
+            answer = answer.split("```my_answer: ")[1].split("```")[0]
+            # answer = eval(answer)
+            try:
+                answer = ast.literal_eval(answer)
+                if isinstance(answer, str):
+                    answer = bytes(answer, 'utf-8')
+            except Exception as e:
+                logging.error(f"Failed to evaluate the answer: {e}")
 
         if answer is None:
             record["result"] = "error"
