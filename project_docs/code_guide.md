@@ -315,7 +315,10 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 
 기준선을 원본 그대로 두려고 고치지 않은 것들입니다.
 
-- **정체 감시 루프에 쉬는 시간이 없음:** `monitor_coverage_plateau`는 `sleep` 없이 돌며 `fuzzer_stats`를 계속 읽어 CPU 한 코어를 씁니다. `afl` 비교군(agent 없음)만 이 부담이 없습니다.
+- **고친 원본 버그 3개 (2026-12-03, 두 비교군 공통, `test_original_fixes.py`):**
+  - 첫 새 경로 전 잘못된 정체 판정: AFL 2.57b는 첫 새 경로를 찾기 전까지 `last_path`를 0으로 적는데, 원본은 이것을 "1970년부터 정체"로 읽어 시작하자마자 LLM을 불렀습니다. 이제 0이면 `start_time`부터 셉니다(`main.Agent.if_fuzzer_stuck`).
+  - 쉬지 않는 감시 루프: 정체 감시와 큐 분석 루프가 쉬지 않고 돌며 CPU 한 코어씩을 썼습니다. 이제 한 번 돌 때마다 `MONITOR_POLL_SEC`(1초) 쉽니다.
+  - JSON 답 깨짐: `{"a": 1}` 같은 답이 `ast.literal_eval`로 dict가 되어 `{'a': 1}`로 저장됐습니다. 이제 bytes·문자열이 아닌 값이면 LLM이 쓴 글자 그대로 넣습니다(`prompt.generate_input_to_cond`).
 - **시드가 하나뿐인 조건의 반복 호출:** 원본 루프는 시드가 하나뿐인 조건에서 입력을 못 만들면 조건을 지우지 못하고 같은 조건을 다시 골라, 입력을 만들 때까지 쉬지 않고 LLM을 부릅니다. 방법 2가 켜지면 이 반복이 없습니다.
 - **SIGINT 처리 버그:** 원본 `signal_handler`는 Ctrl+C 때 오류가 납니다. 실험은 SIGTERM으로 멈추므로 영향이 없습니다.
 - **작업 폴더 사용:** 원본은 `TRACE_*.dump`, `BRANCH.dump`, `SLICED_CODE.c`를 작업 폴더에 씁니다. 우리가 만든 후보 실행(`input_probe`, `generator`)은 임시 폴더를 씁니다.

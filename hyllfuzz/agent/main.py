@@ -69,15 +69,23 @@ class Agent:
 
     def if_fuzzer_stuck(self, cur_time) -> bool:
         # check whether the fuzzer gets stuck
-        with open(self.fuzzer_stats, "r") as f:
-            lines = f.readlines()
-            for line in lines:
-                if line.startswith("last_path"):
-                    last_path_time = int(line.split(":")[1].strip())
-                    if cur_time - last_path_time > globals.STUCK_THRESHOLD:
-                        return True
-                    break
-        return False
+        # Fix (project_docs/decisions.md, 2026-12-03): AFL 2.57b reports
+        # last_path 0 until it finds its first new path, which the original
+        # read as "stuck since 1970" right after the start. Count from
+        # start_time instead. A missing or partial fuzzer_stats is not stuck.
+        values = {}
+        try:
+            with open(self.fuzzer_stats, "r") as f:
+                for line in f:
+                    key, sep, value = line.partition(":")
+                    if sep:
+                        values[key.strip()] = value.strip()
+            last_path_time = int(values["last_path"])
+            if last_path_time == 0:
+                last_path_time = int(values["start_time"])
+        except (OSError, KeyError, ValueError):
+            return False
+        return cur_time - last_path_time > globals.STUCK_THRESHOLD
 
     def solve_coverage_plateau(self):
         cond_solver = task.Cond_Solver(self.analyzer, self.source_code_dir,
@@ -103,6 +111,9 @@ class Agent:
                 logging.info(
                     "Exceeding the maximum prompting times, stopping the agent ...")
                 self.stop_event.set()
+            # Fix (decisions.md, 2026-12-03): the original looped without
+            # pausing and kept one CPU core busy next to the fuzzer
+            self.stop_event.wait(globals.MONITOR_POLL_SEC)
 
     def start_cond_tracker(self):
         cond_tracker = task.Cond_Tracker(
@@ -116,6 +127,7 @@ class Agent:
                 logging.info("Analyzing the seed queue ...")
                 self.start_cond_tracker()
                 self.last_analysing_time = cur_time
+            self.stop_event.wait(globals.MONITOR_POLL_SEC)  # same fix as above
 
     def signal_handler(self):
         logging.info("\nSignal received, stopping the agent...")

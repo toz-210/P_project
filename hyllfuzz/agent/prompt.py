@@ -223,9 +223,17 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             answer = answer.split("```my_answer: ")[1].split("```")[0]
             # answer = eval(answer)
             try:
-                answer = ast.literal_eval(answer)
-                if isinstance(answer, str):
-                    answer = bytes(answer, 'utf-8')
+                value = ast.literal_eval(answer)
+                if isinstance(value, bytes):
+                    answer = value
+                elif isinstance(value, str):
+                    answer = bytes(value, 'utf-8')
+                else:
+                    # Fix (decisions.md, 2026-12-03): a JSON answer such as
+                    # {"a": 1} parses as a dict, which the original saved as
+                    # str(dict) = {'a': 1}, no longer valid JSON. Keep the text
+                    # the LLM wrote, as is already done when parsing fails.
+                    logging.info("The answer is not a bytes or str literal; using its text")
             except Exception as e:
                 logging.error(f"Failed to evaluate the answer: {e}")
 
