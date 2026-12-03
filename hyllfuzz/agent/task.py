@@ -5,6 +5,7 @@ import os
 import globals
 import llm_log
 import dict_stage
+import generator
 import input_probe
 import lookahead
 import prompt
@@ -215,7 +216,9 @@ class Cond_Solver:
 
         res = prompt.generate_input_to_cond(
             sliced_code_path, seed_path, solving_target, sliced_code_lines, cond_key,
-            attempt=attempt, extra_instruction=extra_instruction)
+            attempt=attempt, extra_instruction=extra_instruction,
+            answerer=generator.Answerer(cond_key, self.analyzer, self.source_code_dir,
+                                        self.subject, self.args) if generator.enabled() else None)
         globals.incre_total_prompting_times()
         cut_time = time.time()
         duration = cut_time - start_time

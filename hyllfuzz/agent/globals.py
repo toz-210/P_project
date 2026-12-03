@@ -67,6 +67,15 @@ DICT_MAX_CANDIDATES: int = 32
 lookahead: bool = "m4" in smart_methods
 LOOKAHEAD_LINES: list = [30, 60, 120]
 
+# Method 5 (project_docs/design_generator.md): ask for a generator program
+# instead of one input; run it for GEN_INPUTS inputs, check up to GEN_CHECK_MAX
+# of them on the AutoTrace build and queue one (a new-branch one if any).
+generator_mode: bool = "m5" in smart_methods
+GEN_INPUTS: int = 32
+GEN_CHECK_MAX: int = 16
+GEN_TIMEOUT_SEC: int = 20
+GEN_MAX_INPUT_BYTES: int = 1 << 20
+
 
 def incre_total_prompting_times() -> None:
     global total_prompting_times
