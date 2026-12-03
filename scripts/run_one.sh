@@ -16,7 +16,13 @@
 #               e.g. results/jq/smart/01 -> run_id jq-smart-01, rep 1
 #
 # Stops the fuzzer and the agent after <duration_sec> and writes
-# <out_dir>/run_meta.json. Exits non-zero on failure and keeps the output.
+# <out_dir>/run_meta.json. Exits non-zero on failure and keeps the output:
+#   0  ran the full time and stopped cleanly
+#   1  the fuzzer stopped before the time was up, or did not start
+#   2  bad arguments or missing files (nothing was started)
+#   3  ran the full time but did not stop cleanly: still running
+#      RUN_ONE_STOP_GRACE_SEC (default 30) s after SIGTERM and killed, or
+#      run.py exited non-zero; calls waiting for a result may be unrecorded
 #
 # Environment: AFL_FUZZ (afl-fuzz to run), PYTHON (default python3), TARGETS_DIR
 # (default scripts/targets) and the variables of the target file.
@@ -132,16 +138,25 @@ done
 if kill -0 "$RUN_PID" 2>/dev/null; then
     # time is up: run.py stops afl-fuzz and the agent on SIGTERM; the agent
     # records calls still waiting for a result as unsolved
+    grace="${RUN_ONE_STOP_GRACE_SEC:-30}"
     kill -TERM "$RUN_PID" 2>/dev/null
-    for _ in $(seq 1 30); do
+    for _ in $(seq 1 "$grace"); do
         kill -0 "$RUN_PID" 2>/dev/null || break
         sleep 1
     done
     if kill -0 "$RUN_PID" 2>/dev/null; then
-        echo "[run_one] did not stop within 30 s, killing the process group" >&2
+        echo "[run_one] did not stop within $grace s of SIGTERM, killing the process group (exit 3)" >&2
         kill -KILL -- "-$RUN_PID" 2>/dev/null
+        wait "$RUN_PID" 2>/dev/null
+        status=3
+    else
+        wait "$RUN_PID"
+        code=$?
+        if [ "$code" -ne 0 ]; then
+            echo "[run_one] run.py exited with $code after SIGTERM (exit 3); see run_one.log" >&2
+            status=3
+        fi
     fi
-    wait "$RUN_PID" 2>/dev/null
 else
     wait "$RUN_PID"
     code=$?
