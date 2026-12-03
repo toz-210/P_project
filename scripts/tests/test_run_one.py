@@ -58,6 +58,30 @@ FAKE_AGENT = textwrap.dedent("""\
     """)
 
 
+# stands in for python3: runs the metadata script ("-") with the real
+# interpreter; as run.py, writes the stats and then, on SIGTERM, exits with
+# FAKE_RUN_TERM_EXIT, or ignores it when that is "ignore"
+FAKE_RUNNER = textwrap.dedent(f"""\
+    #!{sys.executable}
+    import os, signal, sys, time
+    if sys.argv[1] == "-":
+        os.execv({sys.executable!r}, [{sys.executable!r}] + sys.argv[1:])
+    argv = sys.argv[2:]
+    out = argv[argv.index("-o") + 1]
+    os.makedirs(os.path.join(out, "master", "queue"), exist_ok=True)
+    now = int(time.time())
+    with open(os.path.join(out, "master", "fuzzer_stats"), "w") as f:
+        f.write(f"start_time        : {{now}}\\nlast_path         : {{now}}\\n")
+    mode = os.environ["FAKE_RUN_TERM_EXIT"]
+    if mode == "ignore":
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    else:
+        signal.signal(signal.SIGTERM, lambda *a: sys.exit(int(mode)))
+    while True:
+        time.sleep(0.2)
+    """)
+
+
 class RunOneTest(unittest.TestCase):
 
     def setUp(self):
@@ -177,8 +201,36 @@ class RunOneTest(unittest.TestCase):
         out = self.out("afl")
         env = dict(self.env, FAKE_AFL_EXIT="1")
         proc = self.run_one("afl", "fake", out, "30", env=env)
-        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.returncode, 1)
         self.assertTrue(os.path.exists(os.path.join(out, "master", "fuzzer_stats")))
+        self.assertTrue(os.path.exists(os.path.join(out, "run_meta.json")))
+
+    def fake_runner_env(self, mode):
+        runner = os.path.join(self.tmp.name, "fake_python")
+        with open(runner, "w") as f:
+            f.write(FAKE_RUNNER)
+        os.chmod(runner, 0o755)
+        return dict(self.env, PYTHON=runner, FAKE_RUN_TERM_EXIT=mode,
+                    RUN_ONE_STOP_GRACE_SEC="2")
+
+    def test_clean_stop_exits_0(self):
+        out = self.out("afl")
+        proc = self.run_one("afl", "fake", out, "3", env=self.fake_runner_env("0"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_forced_kill_after_the_time_exits_3_and_keeps_output(self):
+        out = self.out("afl")
+        proc = self.run_one("afl", "fake", out, "3", env=self.fake_runner_env("ignore"))
+        self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertIn("killing the process group", proc.stderr)
+        self.assertTrue(os.path.exists(os.path.join(out, "master", "fuzzer_stats")))
+        self.assertTrue(os.path.exists(os.path.join(out, "run_meta.json")))
+
+    def test_non_zero_exit_after_sigterm_exits_3(self):
+        out = self.out("afl")
+        proc = self.run_one("afl", "fake", out, "3", env=self.fake_runner_env("5"))
+        self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertIn("exited with 5", proc.stderr)
         self.assertTrue(os.path.exists(os.path.join(out, "run_meta.json")))
 
     def test_bad_arguments_are_rejected_before_starting(self):
