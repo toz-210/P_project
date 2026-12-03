@@ -8,7 +8,7 @@
 #   <fuzzer>    afl       AFL 2.57b alone, no LLM
 #               hyllfuzz  AFL 2.57b + the original agent (methods off)
 #               smart     AFL 2.57b + agent with the methods given by --methods
-#                         (default: all four)
+#                         (default: m1,m2,m3,m4; m5 only when given)
 #               All three use the same AFL 2.57b build, without CmpLog
 #               (project_docs/design_base_fuzzer.md).
 #   <target>    a file scripts/targets/<target>.env with the target's paths
@@ -60,7 +60,7 @@ TARGET_FILE="${TARGETS_DIR:-$REPO_ROOT/scripts/targets}/$TARGET.env"
 AFL_FUZZ="${AFL_FUZZ:-$HYLLFUZZ_DIR/afl-fuzz}"
 
 # methods per group (evaluation_metrics.md section 2)
-M1=false; M2=false; M3=false; M4=false
+M1=false; M2=false; M3=false; M4=false; M5=false
 case "$FUZZER" in
     afl|hyllfuzz) [ -z "$METHODS" ] || { echo "--methods is only for smart" >&2; exit 2; } ;;
     smart)
@@ -68,8 +68,8 @@ case "$FUZZER" in
         IFS=',' read -r -a method_list <<< "$METHODS"
         for m in "${method_list[@]}"; do
             case "$m" in
-                m1) M1=true ;; m2) M2=true ;; m3) M3=true ;; m4) M4=true ;;
-                *) echo "unknown method: $m (use m1..m4)" >&2; exit 2 ;;
+                m1) M1=true ;; m2) M2=true ;; m3) M3=true ;; m4) M4=true ;; m5) M5=true ;;
+                *) echo "unknown method: $m (use m1..m5)" >&2; exit 2 ;;
             esac
         done ;;
 esac
@@ -158,11 +158,11 @@ if [ ! -f "$OUT_DIR/master/fuzzer_stats" ]; then
 fi
 
 "$PYTHON" - "$OUT_DIR" "$RUN_ID" "$TARGET" "$FUZZER" "$REP_NAME" "$REPO_ROOT" \
-    "$M1" "$M2" "$M3" "$M4" "$TARGET_SEEDS" "$TARGET_SEEDS_SOURCE" \
+    "$M1" "$M2" "$M3" "$M4" "$M5" "$TARGET_SEEDS" "$TARGET_SEEDS_SOURCE" \
     "$DURATION" "$START_EPOCH" "$END_EPOCH" "$HYLLFUZZ_DIR" <<'PY' || status=1
 import datetime, json, os, platform, subprocess, sys
 
-(out_dir, run_id, target, fuzzer, rep_name, repo_root, m1, m2, m3, m4,
+(out_dir, run_id, target, fuzzer, rep_name, repo_root, m1, m2, m3, m4, m5,
  seeds, seeds_source, duration, start, end, hyllfuzz_dir) = sys.argv[1:]
 
 def run(*cmd):
@@ -236,7 +236,8 @@ meta = {
     "run_id": run_id, "target": target, "fuzzer": fuzzer,
     "rep": int(rep_name) if rep_name.isdigit() else None,
     "commit": commit, "base_fuzzer": base, "model": model,
-    "methods": {"m1": m1 == "true", "m2": m2 == "true", "m3": m3 == "true", "m4": m4 == "true"},
+    "methods": {"m1": m1 == "true", "m2": m2 == "true", "m3": m3 == "true", "m4": m4 == "true",
+                "m5": m5 == "true"},
     "seed_dir": f"{seeds} ({seeds_source})", "duration_sec": int(duration), "cores": 1,
     "start_ts": iso(start), "end_ts": iso(end),
     "machine": f"{cpu()}, {memory()}, {platform.system()} {platform.release()} {platform.machine()}",

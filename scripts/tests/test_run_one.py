@@ -126,7 +126,8 @@ class RunOneTest(unittest.TestCase):
         self.assertEqual(meta["base_fuzzer"], "AFL 2.57b")
         self.assertNotIn("cmplog", meta)
         self.assertIsNone(meta["model"])
-        self.assertEqual(meta["methods"], {"m1": False, "m2": False, "m3": False, "m4": False})
+        self.assertEqual(meta["methods"],
+                         {"m1": False, "m2": False, "m3": False, "m4": False, "m5": False})
         self.assertEqual(meta["duration_sec"], 3)
         for key in ("commit", "seed_dir", "cores", "start_ts", "end_ts", "machine"):
             self.assertIn(key, meta)
@@ -152,6 +153,17 @@ class RunOneTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertTrue(os.path.isdir(os.path.join(out, "agent", "llm_io")))
 
+    def test_smart_m5_only_when_given(self):
+        out = self.out("smart")
+        self.assertEqual(self.run_one("smart", "fake", out, "12").returncode, 0)
+        self.assertFalse(self.load(out, "run_meta.json")["methods"]["m5"])
+        self.assertEqual(self.load(out, "fake_afl_args.json")["SMART_METHODS"], "m1,m2,m3,m4")
+        out = self.out("smart", "02")
+        proc = self.run_one("smart", "fake", out, "12", "--methods", "m2,m5")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.load(out, "run_meta.json")["methods"],
+                         {"m1": False, "m2": True, "m3": False, "m4": False, "m5": True})
+
     def test_smart_passes_its_methods(self):
         out = self.out("smart")
         proc = self.run_one("smart", "fake", out, "12", "--methods", "m2,m3")
@@ -159,7 +171,7 @@ class RunOneTest(unittest.TestCase):
         fake = self.load(out, "fake_afl_args.json")
         self.assertEqual(fake["SMART_METHODS"], "m2,m3")
         meta = self.load(out, "run_meta.json")
-        self.assertEqual(meta["methods"], {"m1": False, "m2": True, "m3": True, "m4": False})
+        self.assertEqual(meta["methods"], {"m1": False, "m2": True, "m3": True, "m4": False, "m5": False})
 
     def test_fuzzer_that_stops_early_fails_but_keeps_output(self):
         out = self.out("afl")
