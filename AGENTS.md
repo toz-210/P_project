@@ -68,6 +68,8 @@ scripts/run_one.sh <afl|hyllfuzz|smart> <target> <out_dir> <duration_sec> [--met
 
 ## Architecture: how the agent and AFL interact
 
+A Korean walkthrough of the whole agent, including where methods 1-5 hook in, is in `project_docs/code_guide.md`. Update it when the code structure changes.
+
 - **The two talk only through files, using AFL's standard sync mechanism.** The agent writes seeds to `<out>/agent/queue/` using AFL's naming (`id:NNNNNN,...`). AFL's normal `-M` sync then imports them as `sync:agent,src:NNNNNN` entries in `<out>/master/queue/`. The agent learns about plateaus by reading `last_path` from `<out>/master/fuzzer_stats`.
 - **`hyllfuzz/agent/main.py`** runs two threads:
   - `seed_monitor` (every 180s) runs `task.Cond_Tracker`. For each new AFL queue entry, it runs the AutoTrace binary with `TRACE_DUMP=<file>`, calls `autobug get-branch <src_dir> <trace>`, which writes `BRANCH.dump` to the CWD with lines `cond_key covered/total`, and updates the global condition tables. If the entry came from the agent (`sync:agent`), the condition named in the original agent seed's filename gets a reward.

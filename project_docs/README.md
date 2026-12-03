@@ -33,6 +33,7 @@
 | [design_lookahead.md](design_lookahead.md) | 방법 4(근처에서 이어질 검사까지 한 번에 넘기기)의 의도, 설계 초안, 효과 측정 방법 | 방법 4 설계가 바뀔 때 |
 | [design_generator.md](design_generator.md) | 방법 5(입력 대신 입력 생성 프로그램 받기) 설계, 안전 장치, 2단계 계획 | 방법 5 설계가 바뀔 때 |
 | [design_collaboration.md](design_collaboration.md) | 계정과 도구가 달라도 규칙과 문서를 공유하는 방식 | 공유 방식이 바뀔 때 |
+| [code_guide.md](code_guide.md) | agent 코드 안내서: 전체 흐름, 용어, 파일별 역할, 방법 1~5가 끼어드는 곳, 설정값, 테스트, 도구 | 코드 구조나 방법이 바뀔 때 |
 | [log_format.md](log_format.md) | `llm_calls.jsonl` 기록 형식 | 기록 필드가 바뀔 때 |
 | [prompt_flow.md](prompt_flow.md) | 원본 HyLLfuzz의 프롬프트 흐름 | 원본 분석 내용이 늘어날 때 |
 | [eval_tasks.md](eval_tasks.md) | 역할 분담(퍼저 안 / 퍼저 밖), 담당 간 인터페이스, 평가 도구 작업 목록과 기한 | 분담·인터페이스·기한이 바뀔 때 |
