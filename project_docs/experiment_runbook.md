@@ -80,6 +80,7 @@ tail -15 $R/run_one.log
 | 확인 | 정상 |
 |---|---|
 | `run_meta.json`의 `start_ts`~`end_ts` | 지정한 시간과 거의 같음 |
+| `exit_code`, `stop_reason` | `0`, `completed`. 아니면 정상 표본으로 쓰지 않음(3은 시간은 채웠지만 깨끗하게 끝나지 않음). 실행 직후 `echo $?`와 같음 |
 | `commit` | `-dirty`가 없음 |
 | `execs_per_sec` | 기준 속도(670.92, `experiment_machine.md`)와 크게 다르지 않음 |
 | `llm_calls.jsonl` | `afl`에는 없음. `hyllfuzz`·`smart`는 정체가 생긴 뒤부터 줄이 늘어남 |

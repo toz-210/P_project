@@ -7,6 +7,8 @@ because run.py waits 10 s before starting the agent.
 Run from the repository root:
     python3 -m unittest discover scripts/tests
 """
+import datetime
+import glob
 import json
 import os
 import subprocess
@@ -64,7 +66,7 @@ FAKE_AGENT = textwrap.dedent("""\
 FAKE_RUNNER = textwrap.dedent(f"""\
     #!{sys.executable}
     import os, signal, sys, time
-    if sys.argv[1] == "-":
+    if sys.argv[1] in ("-", "-c"):
         os.execv({sys.executable!r}, [{sys.executable!r}] + sys.argv[1:])
     argv = sys.argv[2:]
     out = argv[argv.index("-o") + 1]
@@ -202,6 +204,8 @@ class RunOneTest(unittest.TestCase):
         env = dict(self.env, FAKE_AFL_EXIT="1")
         proc = self.run_one("afl", "fake", out, "30", env=env)
         self.assertEqual(proc.returncode, 1)
+        meta = self.load(out, "run_meta.json")
+        self.assertEqual((meta["exit_code"], meta["stop_reason"]), (1, "stopped_early"))
         self.assertTrue(os.path.exists(os.path.join(out, "master", "fuzzer_stats")))
         self.assertTrue(os.path.exists(os.path.join(out, "run_meta.json")))
 
@@ -217,12 +221,16 @@ class RunOneTest(unittest.TestCase):
         out = self.out("afl")
         proc = self.run_one("afl", "fake", out, "3", env=self.fake_runner_env("0"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
+        meta = self.load(out, "run_meta.json")
+        self.assertEqual((meta["exit_code"], meta["stop_reason"]), (0, "completed"))
 
     def test_forced_kill_after_the_time_exits_3_and_keeps_output(self):
         out = self.out("afl")
         proc = self.run_one("afl", "fake", out, "3", env=self.fake_runner_env("ignore"))
         self.assertEqual(proc.returncode, 3, proc.stderr)
         self.assertIn("killing the process group", proc.stderr)
+        meta = self.load(out, "run_meta.json")
+        self.assertEqual((meta["exit_code"], meta["stop_reason"]), (3, "killed_after_grace"))
         self.assertTrue(os.path.exists(os.path.join(out, "master", "fuzzer_stats")))
         self.assertTrue(os.path.exists(os.path.join(out, "run_meta.json")))
 
@@ -231,7 +239,22 @@ class RunOneTest(unittest.TestCase):
         proc = self.run_one("afl", "fake", out, "3", env=self.fake_runner_env("5"))
         self.assertEqual(proc.returncode, 3, proc.stderr)
         self.assertIn("exited with 5", proc.stderr)
+        meta = self.load(out, "run_meta.json")
+        self.assertEqual((meta["exit_code"], meta["stop_reason"]), (3, "nonzero_after_term"))
         self.assertTrue(os.path.exists(os.path.join(out, "run_meta.json")))
+
+    def test_timestamps_have_microseconds_and_cover_every_queue_file(self):
+        out = self.out("afl")
+        self.assertEqual(self.run_one("afl", "fake", out, "3").returncode, 0)
+        meta = self.load(out, "run_meta.json")
+        start = datetime.datetime.fromisoformat(meta["start_ts"])
+        end = datetime.datetime.fromisoformat(meta["end_ts"])
+        self.assertRegex(meta["end_ts"], r"T\d\d:\d\d:\d\d\.\d{6}[+-]")
+        self.assertGreaterEqual((end - start).total_seconds(), 3)
+        files = glob.glob(os.path.join(out, "master", "queue", "*"))
+        self.assertTrue(files)
+        for path in files:
+            self.assertLessEqual(os.stat(path).st_mtime, end.timestamp())
 
     def test_bad_arguments_are_rejected_before_starting(self):
         cases = [
