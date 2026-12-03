@@ -38,6 +38,12 @@ meta = {"run_id": f"{target}-{fuzzer}-{out.name}", "fuzzer": fuzzer, "target": t
         "model": None if fuzzer == "afl" else "sonnet", "methods": {"m1": False, "m2": False, "m3": False, "m4": False},
         "seed_dir": "test seeds (test source)", "cores": 1, "machine": "test CPU, Linux",
         "start_ts": "2026-12-03T00:00:00+00:00", "end_ts": "2026-12-03T00:00:01+00:00"}
+active = (extra[1] if extra else "m1,m2,m3,m4").split(",") if fuzzer == "smart" else []
+meta["methods"] = {m: m in active for m in ("m1", "m2", "m3", "m4")}
+if "m5" in active or os.environ.get("M5_KEY"):
+    meta["methods"]["m5"] = "m5" in active
+if os.environ.get("BAD_METHODS"):
+    meta["methods"]["m5"] = not meta["methods"].get("m5", False)
 if not os.environ.get("NO_META"):
     (out / "run_meta.json").write_text(json.dumps(meta))
 if os.environ.get("BAD_META"):
@@ -156,11 +162,59 @@ AFL_FUZZ="$REPO_ROOT/afl-fuzz"
         # Alias stays as emitted, without guessing a resolved model or prices.
         self.assertEqual(json.loads((out / "run_meta.json").read_text())["model"], "sonnet")
 
+    def enable_fake_m5(self):
+        launcher = self.root / "scripts/run_one.sh"
+        # The same parser arm as PR #24, with a fake campaign downstream.
+        launcher.write_text(launcher.read_text().replace('set -m',
+            'm=""; case "$m" in m5) M5=true ;; esac\nset -m'))
+
+    def test_m5_unsupported_fails_before_output_or_launch(self):
+        result = self.run_cli("smart", "jq", 3, 10, "--methods", "m5")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no recognized m5 support", result.stderr)
+        self.assertFalse((self.root / "results").exists())
+        self.assertFalse((self.root / "events.jsonl").exists())
+
+    def test_m5_only_forwarding(self):
+        self.enable_fake_m5()
+        result = self.run_cli("smart", "jq", 2, 10, "--methods", "m5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for rep in (1, 2):
+            out = self.out("smart", rep)
+            self.assertEqual(json.loads((out / "arguments.json").read_text())["argv"][-2:], ["--methods", "m5"])
+            self.assertEqual(json.loads((out / "run_meta.json").read_text())["methods"],
+                             {"m1": False, "m2": False, "m3": False, "m4": False, "m5": True})
+
+    def test_m5_combined_forwarding_and_path_collision(self):
+        self.enable_fake_m5()
+        result = self.run_cli("smart", "jq", 1, 10, "--methods", "m1,m3,m5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        meta_path = self.out("smart") / "run_meta.json"
+        original = meta_path.read_bytes()
+        self.assertEqual(json.loads(original)["methods"],
+                         {"m1": True, "m2": False, "m3": True, "m4": False, "m5": True})
+        result = self.run_cli("smart", "jq", 1, 10, "--methods", "m5")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(meta_path.read_bytes(), original)
+
+    def test_m5_capable_launcher_keeps_default_off(self):
+        self.enable_fake_m5()
+        result = self.run_cli("smart", "jq", 1, 10, M5_KEY="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(json.loads((self.out("smart") / "run_meta.json").read_text())["methods"]["m5"])
+
+    def test_method_mismatch_fails_without_rewriting_metadata(self):
+        result = self.run_cli("smart", "jq", 1, 10, BAD_METHODS="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.status("smart")["status"], "failed")
+        self.assertIn("methods do not match", result.stderr)
+        self.assertTrue(json.loads((self.out("smart") / "run_meta.json").read_text())["methods"]["m5"])
+
     def test_bad_arguments(self):
         cases = [("unknown", "jq", 1, 1), ("afl", "missing", 1, 1),
                  ("afl", "../jq", 1, 1), ("afl", "jq", 0, 1), ("afl", "jq", -1, 1),
                  ("afl", "jq", 1, 0), ("afl", "jq", 1, -1), ("afl", "jq", "1.5", 1),
-                 ("afl", "jq", 1, 1, "--methods", "m1"), ("smart", "jq", 1, 1, "--methods", "m5"),
+                 ("afl", "jq", 1, 1, "--methods", "m1"), ("smart", "jq", 1, 1, "--methods", "m6"),
                  ("smart", "jq", 1, 1, "--methods", ""), ("smart", "jq", 1, 1, "--methods", "m1,m1"),
                  ("smart", "jq", 1, 1, "--methods", "m1,"), ("afl", "jq", 1, 1, "--unknown")]
         for args in cases:

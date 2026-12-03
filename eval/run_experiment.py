@@ -16,6 +16,7 @@ import time
 
 REPO = Path(__file__).resolve().parents[1]
 STOP_SIGNAL = 0
+METHODS = ("m1", "m2", "m3", "m4", "m5")
 
 # Resolve the same trusted target configuration as run_one.sh. These checks
 # supplement its existence-only checks without changing the execution settings.
@@ -63,11 +64,26 @@ def arguments(argv):
         parser.error("target must be a name, not a path")
     if args.methods is not None:
         methods = args.methods.split(",")
-        if args.fuzzer != "smart" or any(m not in ("m1", "m2", "m3", "m4") for m in methods):
-            parser.error("--methods is only for smart; use a comma-separated list of m1..m4")
+        if args.fuzzer != "smart" or any(m not in METHODS for m in methods):
+            parser.error("--methods is only for smart; use a comma-separated list of m1..m5")
         if len(set(methods)) != len(methods):
             parser.error("--methods must not contain duplicates")
     return args
+
+
+def check_method_support(launcher, args):
+    """Recognize the reviewed launcher's m5 parser without executing a campaign.
+
+    No capability-query interface exists. Fail closed for unknown implementations;
+    do not probe the launcher by running it with real target settings.
+    """
+    if args.methods is None or "m5" not in args.methods.split(","):
+        return
+    source = launcher.read_text(encoding="utf-8")
+    source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
+    if not re.search(r'case\s+"\$m"\s+in\s+.*?\bm5\)\s*M5=true\s*;;', source, re.S):
+        raise RuntimeError("m5 requested but this run_one.sh has no recognized m5 support; "
+                           "use an approved m5-capable launcher (PR #24). No experiment started")
 
 
 def interrupted(signum, _frame):
@@ -199,6 +215,12 @@ def metadata_warnings(out, args, rep):
     for key, value in expected.items():
         if meta.get(key) != value:
             warnings.append(f"run_meta.json {key} does not match the requested run")
+    active = set((args.methods or "m1,m2,m3,m4").split(",")) if args.fuzzer == "smart" else set()
+    methods = meta.get("methods")
+    if not isinstance(methods, dict) or set(methods) - set(METHODS) or any(
+            type(methods.get(m, False) if m == "m5" else methods.get(m)) is not bool
+            or methods.get(m, False) != (m in active) for m in METHODS):
+        warnings.append("run_meta.json methods do not match the requested configuration (missing m5 means false)")
     return warnings
 
 
@@ -270,6 +292,7 @@ def main(argv=None):
         launcher = REPO / "scripts" / "run_one.sh"
         if not launcher.is_file():
             raise RuntimeError(f"missing launcher: {launcher}")
+        check_method_support(launcher, args)
         target = Path(os.environ.get("TARGETS_DIR", str(REPO / "scripts" / "targets")))
         if not target.is_absolute():
             target = REPO / target

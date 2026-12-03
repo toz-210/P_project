@@ -181,3 +181,28 @@ real agent shutdown/flush and timing, CPU allocation, and B1-B4/B6 consumption
 of real results remain to be checked on the experiment machine. Do that only in
 an explicitly authorized experiment session. PR #18 and its B1-B3 code are not
 part of this branch; official fixtures and shared specifications are unchanged.
+
+## Compatibility review: m5 (2026-12-03)
+
+PR #24 is open/unmerged at review time. B5 accepts explicit `--methods m5` and
+combinations such as `--methods m1,m3,m5`, but first checks the local launcher's
+known `case "$m"` / `m5) M5=true ;;` parser arm. There is no producer capability
+query. Unrecognized launchers fail closed before target preflight, output
+creation or any campaign; comments alone do not advertise support. This is a
+conservative source-shape check, not proof of arbitrary modified shell behavior.
+There is no bypass or automatic launcher update. Approval/merge of #24 remains
+outside B5; accepting an argument does not approve that PR.
+
+Defaults remain m1-m4, even with an m5-capable launcher. After every run, B5
+compares all recorded method booleans against the requested configuration;
+missing m5 means false. A mismatch or nonboolean setting marks the sidecar
+failed while preserving the original metadata unchanged. Different method
+configurations use the same canonical result paths: a second batch will refuse
+existing repetitions. Archive the entire group, including `.runner`, under a
+separate campaign root before starting another configuration; never discard
+sidecars or overwrite earlier data.
+
+Review tests: 17 existing + 5 new = 22 passing. New cases cover unsupported m5
+before launch, m5 alone, m5 combinations/path collisions, default m5 off and
+mismatched metadata. Existing lock, signal, descendant cleanup and preservation
+tests pass unchanged. Real jq/WSL2/LLM execution remains unverified.
