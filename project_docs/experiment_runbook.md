@@ -24,6 +24,7 @@
 - 실험은 하나씩만 돌립니다. LLM을 쓰는 실행 둘을 동시에 돌리지 않습니다.
 - 실험이 도는 동안 노트북에서 다른 작업을 하지 않습니다.
 - 전원 어댑터 연결, 절전 안 함, Windows 로그아웃 금지(화면 잠금은 가능).
+- **발열(빌린 장비):** 바닥이 막히지 않게 단단한 곳에 두고 덮개는 열어 둡니다. 쿨링 패드나 뒤쪽 받침이 있으면 씁니다. 팬·성능 모드(ASUS Armoury Crate)는 모든 실행에서 같은 모드로 둡니다. 긴 실행 사이에는 10~15분 쉬어 식힙니다. WSL 안에서는 CPU 온도를 읽을 수 없으므로 온도는 Armoury Crate에서 보고, `execs_per_sec`가 기준(670.92)보다 크게 떨어지면 과열로 속도가 내려간 것으로 의심합니다. 원본 agent의 정체 감시 루프가 쉬지 않고 CPU 한 코어를 쓰는 점도 열의 원인입니다(고칠지는 `STATUS.md`의 "아직 정하지 않은 것").
 - 결과 폴더(`~/results/`)는 지우거나 고치지 않습니다. 옮길 때는 `tar czf`로 묶어 `queue/` 파일의 수정 시각을 보존합니다.
 - 빌린 노트북입니다. 사용 계정은 표준 사용자 `wonyo`이고, 관리자 계정은 주인의 것입니다.
 
@@ -89,7 +90,16 @@ tail -15 $R/run_one.log
 
 - WSL2 Ubuntu 22.04.5 설치, AFL 2.57b·AutoBug(e9patch)·jq 두 벌 빌드. `AutoTrace instrument` 100%
 - `afl` 5분 실행 성공(run_id `jq-afl-00`, 커밋 `d3ba1f0`): 301초에 종료, `execs_done` 204144, `execs_per_sec` 670.92, `paths_total` 263
-- 아직 안 한 것: `claude` 설치와 팀 Max 계정 로그인, `llm_client.py` 단독 호출, `hyllfuzz` 10분, 1시간 예비 실행, `smart` 실행, gcovr용 jq 빌드
+- `claude` 설치와 팀 Max 계정 로그인. 모델 ID는 `claude-sonnet-5-5`, `claude -p`의 호출당 고정 부담은 약 580토큰
+- `hyllfuzz` 10분 실행(run_id `jq-hyllfuzz-00`, 커밋 `4a91fb7`):
+  - 호출 3건, 모두 시작 후 29~67초. 이후 533초 동안 호출 없음(경로가 계속 늘어 정체 없음)
+  - 시작 직후 3건은 잘못된 정체 판정: AFL 2.57b는 첫 새 경로 전까지 `last_path`가 0이라(`afl-fuzz.c:1512`) agent가 바로 정체로 봄(원본 버그)
+  - `agent/queue`에 입력 3개, `paths_imported` 0, `cycles_done` 0. AFL은 시드 5개를 처리할 때마다 가져오는데(`SYNC_INTERVAL`), 첫 바퀴의 결정적 단계가 길어 10분 안에 가져오지 않음. 600초 판정(`unsolved`)과 겹치는지 1시간 예비 실행에서 확인
+  - 응답 3건 중 2건에서 `Unsupported input type`, `Failed to evaluate the answer`. 앞의 것은 JSON 답이 `ast.literal_eval`로 dict가 되어 `{'a': 1}`처럼 깨진 입력으로 저장되는 원본 버그
+  - `Analyzing the seed queue`가 600초 동안 1회: 첫 분석이 쌓인 시드 수백 개를 하나씩 추적하느라 오래 걸린 것으로 추정(`agent/agent_tracker_stats`로 확인 예정)
+  - `execs_per_sec` 605.45(`afl` 단독 670.92보다 약 10% 낮음): agent 감시 루프의 코어 사용, 큐 분석의 AutoTrace 실행, 터보 클럭 저하로 추정
+- 원본 버그 3개(잘못된 정체 판정, 감시 루프의 코어 사용, JSON 답 깨짐)는 두 비교군에 똑같이 고치기로 하고 정우 승인 PR로 올림
+- 아직 안 한 것: 1시간 예비 실행 결과 확인(진행 중), `smart` 실행, gcovr용 jq 빌드
 
 진행하면서 이 절과 `STATUS.md`를 갱신합니다.
 
