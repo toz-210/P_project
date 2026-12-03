@@ -71,6 +71,11 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
 
+### 2026-12-03 · Claude (Cowork 채팅, 운영 안내 문서)
+- 실험 중에는 팀 Max 계정을 실험에만 쓰고, 맥의 개발과 질문은 개인 Pro 계정으로 하기로 함. 채팅의 기억은 계정을 넘어가지 않으므로 넘길 내용을 `project_docs/experiment_runbook.md`에 정리
+- 본 실험을 앞당기는 순서(기준선 먼저)를 검토 중. 아직 결정으로 기록하지 않았고, `eval_tasks.md`의 기한을 바꾸려면 정우 승인 필요
+- 다음: 노트북에 `claude` 설치·로그인 → `llm_client.py` 단독 호출 → `hyllfuzz` 10분 → 1시간 예비 실행
+
 ### 2026-12-03 · Claude (Cowork 채팅, 실험 환경 구성)
 - 실험 노트북에 WSL2(Ubuntu 22.04.5, 프로세서 8개·메모리 16GB)를 설치하고 AFL, AutoBug(e9patch), jq 두 벌을 빌드. `AutoTrace instrument` 100% 통과
 - 첫 실제 실행: `run_one.sh afl jq ~/results/jq/afl/00 300` 성공. 301초에 종료, `run_meta.json` 정상, `execs_per_sec` 670.92, `paths_total` 263
