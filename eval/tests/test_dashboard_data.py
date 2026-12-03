@@ -169,13 +169,82 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(len(run['queue']), 10)
         self.assertEqual(len(run['warnings']), 2)
 
-    def test_gcovr_requires_explicit_valid_summary(self):
-        report = self.root / 'summary.json'
-        report.write_text(json.dumps({'gcovr/summary_format_version':'0.6','branch_covered':45,'branch_total':100}))
-        self.assertIsNone(read_run(self.root)['p1'])
-        self.assertEqual(read_run(self.root, report)['p1']['percent'], 45)
-        report.write_text('{"branch_covered": -1, "branch_total": 0}')
+    def b4_report(self, covered=45):
+        folder = self.root.with_name(self.root.name + '-coverage')
+        folder.mkdir(exist_ok=True)
+        meta = json.loads((self.root / 'run_meta.json').read_text())
+        (folder / 'measurement.json').write_text(json.dumps({'status': 'complete', 'errors': [],
+            'run_id': meta['run_id'], 'start_ts': meta['start_ts'], 'seeds': [{'accepted': True}]}))
+        (folder / 'coverage.csv').write_text('elapsed_sec,branch_covered,branch_total,branch_percent,seeds_processed,seeds_with_data,reliable,is_final\n'
+            f'10,{covered},100,{covered},1,1,true,true\n')
+        report = folder / 'gcovr-summary.json'
+        report.write_text(json.dumps({'gcovr/summary_format_version': '0.6', 'branch_covered': covered,
+                                      'branch_total': 100, 'branch_percent': covered}))
+        return report
+
+    def test_gcovr_requires_complete_consistent_artifacts(self):
+        report = self.b4_report()
+        self.assertEqual(read_run(self.root)['p1']['percent'], 45)
+        self.assertEqual(read_run(self.root, report)['p1']['covered'], 45)
+        (report.parent / 'measurement.json').unlink()
         self.assertIsNone(read_run(self.root, report)['p1'])
+
+    def test_b4_failed_and_unreliable_measurements_are_hidden(self):
+        report = self.b4_report()
+        path = report.parent / 'measurement.json'
+        manifest = json.loads(path.read_text())
+        for bad in ({'status': 'incomplete'}, {'errors': ['failed']}, {'run_id': 'other'},
+                    {'seeds': [{'accepted': False}]}):
+            path.write_text(json.dumps(dict(manifest, **bad)))
+            self.assertIsNone(read_run(self.root)['p1'])
+        path.write_text(json.dumps(manifest))
+        csv_path = report.parent / 'coverage.csv'
+        original = csv_path.read_text()
+        for bad in (original.replace('true,true', 'false,true'), original.replace('10,45', '10,44')):
+            csv_path.write_text(bad)
+            self.assertIsNone(read_run(self.root)['p1'])
+
+    def test_measured_zero_is_distinct_from_missing_p1(self):
+        self.assertIsNone(read_run(self.root)['p1'])
+        self.b4_report(0)
+        self.assertEqual(read_run(self.root)['p1']['covered'], 0)
+
+    def status(self, value='succeeded', **extra):
+        folder = self.root.parent / '.runner'
+        folder.mkdir(exist_ok=True)
+        record = dict(status=value, rep=1, exit_code=0, launcher_exit_code=0,
+                      ended_at='2026-12-02T14:00:00+09:00')
+        record.update(extra)
+        (folder / f'{self.root.name}.json').write_text(json.dumps(record))
+
+    def test_b5_failure_interruption_and_running_override_end_timestamp(self):
+        self.b4_report()
+        for state in ('failed', 'interrupted', 'running'):
+            self.status(state)
+            run = read_run(self.root)
+            self.assertEqual(run['state'], state)
+            self.assertIsNone(run['p1'])
+            self.assertEqual(run['metrics']['calls'], 10)
+        self.status()
+        self.assertEqual(read_run(self.root)['state'], 'completed')
+
+    def test_b5_absent_corrupt_and_inconsistent_status(self):
+        self.assertEqual(read_run(self.root)['runner_status'], 'absent')
+        for values in ({'rep': 2}, {'exit_code': 1}, {'ended_at': None}):
+            self.status(**values)
+            self.assertEqual(read_run(self.root)['state'], 'unknown')
+        (self.root.parent / '.runner' / f'{self.root.name}.json').write_text('{')
+        self.assertEqual(read_run(self.root)['runner_status'], 'invalid')
+
+    def test_legacy_methods_normalized_in_memory_only(self):
+        path = self.root / 'run_meta.json'
+        original = path.read_bytes()
+        self.assertFalse(read_run(self.root)['meta']['methods']['m5'])
+        self.assertEqual(path.read_bytes(), original)
+        meta = json.loads(original)
+        meta['methods']['m5'] = True
+        path.write_text(json.dumps(meta))
+        self.assertTrue(read_run(self.root)['meta']['methods']['m5'])
 
     def test_dictionary_records_do_not_count_as_llm_calls(self):
         dictionary = dict(self.rows[0], decision='dict', reason='stalled',

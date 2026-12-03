@@ -189,11 +189,43 @@ class CLITests(unittest.TestCase):
         return path
 
     def test_explicit_meta_and_confirmed_duration(self):
-        meta=self.write_meta(duration_sec=21600)
+        meta=self.write_meta(duration_sec=7200)
         result=self.cli('cost.py',self.path,'--run-meta',meta)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('Confirmed duration (seconds): 7,200',result.stdout)
         self.assertIn('C5 API equivalent cost per hour (USD): $0.013713',result.stdout)
+
+    def test_early_and_failed_runs_have_no_c5(self):
+        meta = self.write_meta(duration_sec=21600)
+        report = analyze(self.path, meta)
+        self.assertEqual(report['metrics']['cost_usd'], .027426)
+        self.assertIsNone(report['metrics']['cost_per_hour_usd'])
+        meta = self.write_meta()
+        sidecars = self.root.parent / '.runner'
+        sidecars.mkdir(exist_ok=True)
+        status = sidecars / f'{self.root.name}.json'
+        self.addCleanup(status.unlink, missing_ok=True)
+        status.write_text(json.dumps({'status': 'interrupted', 'rep': 1}))
+        report = analyze(self.path, meta)
+        self.assertIsNone(report['duration_sec'])
+        self.assertIsNone(report['metrics']['cost_per_hour_usd'])
+
+    def test_duplicate_fields_fail_locally_and_preserve_other_rows(self):
+        with self.path.open('a') as stream:
+            stream.write(json.dumps(self.rows[1])[:-1] + ', "input_tokens": 0}\n')
+        result = self.cli('validate_log.py')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('duplicate JSON field: input_tokens', result.stderr)
+        self.assertEqual(len(read_log(self.path).records), 12)
+        self.assertIsNone(analyze(self.path)['metrics']['cost_usd'])
+
+    def test_error_alias_invalidates_cost_even_with_zero_tokens(self):
+        rows = [dict(self.rows[1]), dict(next(r for r in self.rows if r['result']=='error' and r['input_tokens']==0))]
+        rows[-1]['model'] = 'sonnet'
+        self.write_rows(rows)
+        report = analyze(self.path)
+        self.assertIsNone(report['metrics']['cost_usd'])
+        self.assertIn('Mixed or mismatched models', report['metrics']['cost_reason'])
 
     def test_meta_model_and_run_id_mismatch(self):
         for key,value in [('model','sonnet'),('run_id','another-run'),('run_id',[]),('model',{})]:

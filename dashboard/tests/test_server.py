@@ -8,7 +8,7 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from dashboard.server import Handler
+from dashboard.server import Handler, discover_runs
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'eval/fixtures/results/jq/smart/01'
 
@@ -50,3 +50,13 @@ class ServerTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_auxiliary_folders_are_not_experiments(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ('jq/smart/01', 'jq/smart/.runner', 'jq/smart/01-coverage', 'jq/other/01'):
+                (root / name).mkdir(parents=True)
+            self.assertEqual(discover_runs(root), [root / 'jq/smart/01'])

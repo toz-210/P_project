@@ -10,7 +10,7 @@ if __package__ in (None, ''):
 
 from eval.log_reader import read_log
 from eval.metrics import MODEL, PRICE_DATE, PRICES, summarize
-from eval.run_data import read_object, time_value
+from eval.run_data import execution_status, read_object, time_value
 
 
 def load_context(log_path, explicit_meta=None):
@@ -37,6 +37,10 @@ def load_context(log_path, explicit_meta=None):
     else:
         notes.append('Duration unavailable: valid completed start_ts/end_ts required; '
                      'planned duration and last log time are not elapsed run time.')
+    state, _ = execution_status(Path(candidate).parent, meta, notes)
+    if state != 'completed':
+        duration = None
+        notes.append('C5 unavailable: execution is not confirmed complete. C1 describes recorded calls only.')
     return meta, duration, errors, notes
 
 

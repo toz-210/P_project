@@ -166,3 +166,23 @@ logs and B2 suppresses monetary metrics. No UI files are modified.
 This README is the B1/B2 handoff for the requested `eval/`-only scope. Shared
 `STATUS.md` and evaluation specifications remain unchanged. The older B3 README
 records its original delivery scope; these CLIs now complete the B1/B2 follow-up.
+
+## Compatibility review (2026-12-03)
+
+B1 rejects duplicate JSON keys instead of silently accepting the last value;
+other valid lines remain available to B3, but B1 fails and B2 suppresses cost.
+A syntactically complete file cannot prove that all expected calls were logged:
+whole missing records and an unflushed in-flight call have no recoverable count.
+B1 validates records, not campaign completion; retain B5 status and original logs.
+
+B2 now suppresses C5 when associated B5 status reports failure/interruption,
+is invalid/incomplete, or metadata ends before the requested duration. C1 still
+describes validated recorded calls; it is not proof of a valid experimental run.
+Missing end timestamps still cannot be replaced with planned duration or the
+last log timestamp. Standalone logs without associated metadata have no C5.
+
+No model mapping or prices were changed. A normal call with a resolved ID and
+a timeout/CLI failure with `sonnet` produce mixed model strings and disable C1.
+Even a zero-token error cannot establish alias equivalence. A must verify the
+actual resolved model, error-path identification and the evaluation rate before
+real experiments. B must not silently rename recorded models or invent pricing.

@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from .log_reader import number, read_log, timestamp
 from .metrics import summarize
@@ -50,10 +51,86 @@ def numeric(value):
         return None
 
 
+def execution_status(root, meta, warnings):
+    """Read B5 diagnostics without requiring B5 code or rewriting producer data."""
+    start, end = time_value(meta.get('start_ts')), time_value(meta.get('end_ts'))
+    completed = start is not None and end is not None and end > start
+    planned = meta.get('duration_sec')
+    early = completed and number(planned) and end - start < planned
+    state = 'incomplete' if early else ('completed' if completed else 'snapshot')
+    if early:
+        warnings.append('run_meta.json: ended before requested duration; not a completed experiment')
+    path = root.parent / '.runner' / f'{root.name}.json'
+    if not path.exists():
+        return state, 'absent'
+    status = read_object(path, warnings)
+    value = status.get('status')
+    if value not in ('running', 'succeeded', 'failed', 'interrupted') or status.get('rep') != meta.get('rep'):
+        warnings.append('B5 status is invalid or does not match the repetition')
+        return 'unknown', 'invalid'
+    if value != 'succeeded':
+        warnings.append(f'B5 execution status: {value}; not a completed experiment')
+        return value, value
+    if (not completed or early or type(status.get('exit_code')) is not int or status['exit_code'] != 0
+            or type(status.get('launcher_exit_code')) is not int or status['launcher_exit_code'] != 0
+            or time_value(status.get('ended_at')) is None):
+        warnings.append('B5 success record has inconsistent completion evidence')
+        return 'unknown', 'invalid'
+    return 'completed', value
+
+
+def read_p1(report_path, meta, warnings):
+    """Accept final B4 artifacts together, never a raw/partial gcovr report alone."""
+    try:
+        errors = []
+        report = read_object(report_path, errors)
+        manifest = read_object(report_path.parent / 'measurement.json', errors)
+        if errors:
+            raise ValueError('; '.join(errors))
+        covered, total = report.get('branch_covered'), report.get('branch_total')
+        if not (type(covered) is int and type(total) is int and 0 <= covered <= total and total > 0
+                and report.get('gcovr/summary_format_version')
+                and number(report.get('branch_percent'))
+                and abs(report['branch_percent'] - 100 * covered / total) <= .11):
+            raise ValueError('invalid gcovr summary counts/percentage')
+        if (manifest.get('status') != 'complete' or manifest.get('errors')
+                or not meta.get('run_id') or manifest.get('run_id') != meta['run_id']
+                or time_value(meta.get('start_ts')) is None
+                or time_value(manifest.get('start_ts')) != time_value(meta['start_ts'])):
+            raise ValueError('B4 measurement incomplete or run identity/start mismatch')
+        last = None
+        with (report_path.parent / 'coverage.csv').open(encoding='utf-8', newline='') as stream:
+            for row in csv.DictReader(stream):
+                elapsed = Decimal(row['elapsed_sec'])
+                count, denominator, seeds, accepted = (int(row[k]) for k in
+                    ('branch_covered', 'branch_total', 'seeds_processed', 'seeds_with_data'))
+                pct = float(row['branch_percent'])
+                end = time_value(meta.get('end_ts'))
+                if (not elapsed.is_finite() or elapsed < 0 or
+                        (end is not None and elapsed > Decimal(str(end - time_value(meta['start_ts'])))) or
+                        not 0 <= count <= denominator or denominator != total or seeds < 1 or accepted != seeds
+                        or row['reliable'] != 'true' or row['is_final'] not in ('true', 'false')
+                        or not number(pct) or abs(pct - 100 * count / total) > 1e-6):
+                    raise ValueError('invalid or unreliable B4 CSV row')
+                if last and (elapsed <= last[0] or count < last[1] or seeds <= last[2] or last[3] != 'false'):
+                    raise ValueError('B4 CSV is not cumulative or final row is misplaced')
+                last = elapsed, count, seeds, row['is_final']
+        seeds = manifest.get('seeds')
+        if (not last or last[1] != covered or last[3] != 'true' or not isinstance(seeds, list)
+                or len(seeds) != last[2] or not all(isinstance(s, dict) and s.get('accepted') is True for s in seeds)):
+            raise ValueError('B4 final CSV/JSON/seed diagnostics disagree')
+        return {'covered': covered, 'total': total, 'percent': covered / total * 100, 'source': str(report_path)}
+    except (OSError, ValueError, TypeError, KeyError, InvalidOperation) as exc:
+        warnings.append(f'P1 unavailable: {exc}')
+        return None
+
+
 def read_run(directory, gcov_report=None):
     root = Path(directory)
     warnings = []
     meta = read_object(root / 'run_meta.json', warnings)
+    if isinstance(meta.get('methods'), dict):
+        meta['methods'].setdefault('m5', False)  # In-memory compatibility only.
     for key in ('run_id', 'target', 'fuzzer', 'model', 'start_ts', 'end_ts', 'commit', 'base_fuzzer', 'machine', 'seed_dir'):
         if key in meta and meta[key] is not None and not isinstance(meta[key], str):
             warnings.append(f'run_meta.json: {key} must be a string')
@@ -68,9 +145,9 @@ def read_run(directory, gcov_report=None):
     start = time_value(meta.get('start_ts'))
     end = time_value(meta.get('end_ts'))
     duration = None
-    state = 'snapshot'
+    state, runner_status = execution_status(root, meta, warnings)
     if start is not None and end is not None and end >= start:
-        duration, state = end - start, 'completed'
+        duration = end - start
     else:
         first = numeric(stats.get('start_time'))
         last = numeric(stats.get('last_update'))
@@ -114,19 +191,17 @@ def read_run(directory, gcov_report=None):
     if len({r['run_id'] for r in log.records}) > 1:
         warnings.append('Log aggregates contain multiple run IDs; do not compare this run.')
     p1 = None
-    if gcov_report is not None:
-        report = read_object(Path(gcov_report), warnings)
-        covered, total = report.get('branch_covered'), report.get('branch_total')
-        if (type(covered) is int and type(total) is int and 0 <= covered <= total and total > 0
-                and report.get('gcovr/summary_format_version') is not None):
-            p1 = {'covered': covered, 'total': total, 'percent': covered / total * 100,
-                  'source': Path(gcov_report).name}
-        else:
-            warnings.append('gcovr: expected a summary JSON with valid branch_covered and branch_total')
+    automatic = root.with_name(root.name + '-coverage') / 'gcovr-summary.json'
+    candidate = Path(gcov_report) if gcov_report is not None else automatic
+    if gcov_report is not None or candidate.parent.exists():
+        p1 = read_p1(candidate, meta, warnings)
+        if p1 is not None and state != 'completed':
+            warnings.append('P1 excluded from comparison: experiment is not completed')
+            p1 = None
     bitmap = numeric((stats.get('bitmap_cvg') or '').removesuffix('%'))
     if bitmap is not None and bitmap > 100:
         bitmap = None
-    return {'meta': meta, 'state': state, 'duration_sec': duration,
+    return {'meta': meta, 'state': state, 'runner_status': runner_status, 'duration_sec': duration,
             'stats': stats, 'bitmap_percent': bitmap if bitmap is not None else (plot[-1]['bitmap_percent'] if plot else None),
             'plot': plot, 'queue': queue, 'log_state': log.state, 'metrics': metrics,
             'p1': p1, 'warnings': warnings}

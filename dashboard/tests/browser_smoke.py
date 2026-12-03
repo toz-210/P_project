@@ -26,8 +26,8 @@ def main():
     fixture = Path(__file__).resolve().parents[2] / 'eval/fixtures/results/jq/smart/01'
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        afl, broken = root/'afl', root/'broken'
-        for directory in (afl, broken):
+        afl, broken, m5 = root/'afl', root/'broken', root/'m5'
+        for directory in (afl, broken, m5):
             shutil.copytree(fixture, directory)
         (afl/'agent/llm_calls.jsonl').unlink()
         meta = json.loads((afl/'run_meta.json').read_text())
@@ -37,7 +37,12 @@ def main():
         (broken/'run_meta.json').write_text(json.dumps(meta))
         with (broken/'agent/llm_calls.jsonl').open('a') as stream:
             stream.write('{"partial":')
-        server = ThreadingHTTPServer(('127.0.0.1',0), partial(Handler, runs=[fixture,afl,broken,root/'missing']))
+        m5_meta = json.loads((m5/'run_meta.json').read_text())
+        m5_meta['methods']['m5'] = True
+        (m5/'run_meta.json').write_text(json.dumps(m5_meta))
+        (root/'.runner').mkdir()
+        (root/'.runner/m5.json').write_text(json.dumps({'status':'failed','rep':1}))
+        server = ThreadingHTTPServer(('127.0.0.1',0), partial(Handler, runs=[fixture,afl,broken,root/'missing',m5]))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         base = f'http://127.0.0.1:{server.server_port}'
@@ -59,7 +64,9 @@ def main():
                 if args.screenshots:
                     page.screenshot(path=str(args.screenshots/'analytics.png'),full_page=True)
                 page.get_by_role('link',name='Experiment Comparison').click()
-                expect(page.locator('.compare-card')).to_have_count(3)
+                expect(page.locator('.compare-card')).to_have_count(4)
+                expect(page.locator('.compare-card.smart')).to_have_count(2)
+                expect(page.locator('.compare-card.smart').filter(has_text='m5')).to_contain_text('No data')
                 expect(page.locator('.compare-card.afl')).to_contain_text('No data')
                 expect(page.locator('.compare-card.hyllfuzz')).to_contain_text('No data')
                 if args.screenshots:
@@ -83,6 +90,9 @@ def main():
                 expect(page.locator('#run-context')).to_contain_text('<img src=x onerror=alert(1)>')
                 assert page.locator('#run-context img').count()==0
                 expect(page.locator('.kpi-value')).to_have_text(['02:00:00','10','24,566','No data','1.45%'])
+                page.locator('#run-select').select_option('4')
+                expect(page.locator('#run-context')).to_contain_text('failed')
+                expect(page.locator('#content')).to_contain_text('M5')
                 page.locator('#run-select').select_option('3')
                 expect(page.locator('.kpi-value')).to_have_text(['No data']*5)
                 page.locator('#run-select').select_option('0')
@@ -90,7 +100,7 @@ def main():
                 page.wait_for_timeout(5500)
                 expect(page.locator('.kpi-value')).to_have_text(['02:00:00','10','24,566','$0.027426','1.45%'])
                 assert not errors, errors
-                print('PASS: three pages, four viewport widths, fixture KPIs, run selection, missing/partial data, escaped metadata, manual and automatic refresh; no browser errors.')
+                print('PASS: three pages, four viewport widths, fixture KPIs, run selection, missing/partial data, escaped metadata, manual and automatic refresh; m5 configuration separation, failed B5 status; no browser errors.')
                 browser.close()
         finally:
             server.shutdown()

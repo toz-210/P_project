@@ -20,6 +20,15 @@ class LogRead:
     state: str
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f'duplicate JSON field: {key}')
+        result[key] = value
+    return result
+
+
 def timestamp(value):
     """Return an aware ISO-8601 timestamp; reject ambiguous local times."""
     dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
@@ -95,7 +104,7 @@ def read_log(path):
         with path.open('rb') as stream:
             for line_number, raw in enumerate(stream, 1):
                 try:
-                    record = json.loads(raw.decode('utf-8'))
+                    record = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
                     errors = record_errors(record)
                 except UnicodeError as exc:
                     errors = [f'invalid UTF-8: {exc}']

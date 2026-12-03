@@ -152,3 +152,29 @@ handoff instead of modifying the shared `STATUS.md`.
 The next integration step is to load A's first real Linux output alongside the
 fixture. Larger experiment archives may need incremental reads and chart
 sampling; B3 currently rebuilds snapshots from all selected artifacts each poll.
+
+## B4/B5/m5 compatibility review (2026-12-03)
+
+Result discovery accepts numeric repetitions under afl/hyllfuzz/smart only;
+`.runner`, `01-coverage` and unrelated directories are excluded. B5 sidecar
+states override a completed-looking end timestamp. Failed, interrupted, running
+and invalid status remain visible with readable diagnostic data. Legacy runs
+without a sidecar are explicitly labeled `No B5 status`; timestamps alone do
+not prove successful completion. Early-ended metadata is marked incomplete.
+
+Missing m5 is normalized to false only in memory. Comparison cards separate
+Smart method combinations and suppress group cost totals if any included run
+is not completed. This remains a raw-results UI, not B6 statistical analysis.
+
+P1 now defaults to `<run>-coverage/gcovr-summary.json`. Explicit `--gcov-report`
+associations remain supported, but the adjacent `measurement.json` and
+`coverage.csv` are required. Complete status, matching run identity/start,
+reliable cumulative rows, accepted seed diagnostics and final counts must agree.
+A standalone or partial JSON summary no longer establishes verified P1. Failed
+experiments do not receive a comparison P1 value. Measured zero is preserved;
+missing/invalid data remains No data. AFL bitmap coverage remains separate.
+
+Review validation: 47 eval tests and 4 server/discovery tests pass (9 new tests
+beyond the original 42). The existing browser smoke also passes with added
+checks for separate m5 cards and failed B5 badges, across all three pages and
+four viewport widths. UI styling and page structure remain unchanged.

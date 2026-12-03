@@ -16,6 +16,11 @@ ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascri
           '/style.css': ('style.css', 'text/css'), '/favicon.svg': ('favicon.svg', 'image/svg+xml')}
 
 
+def discover_runs(root):
+    return sorted(path for path in root.glob('*/*/*') if path.is_dir() and path.name.isdigit()
+                  and path.parent.name in ('afl', 'hyllfuzz', 'smart'))
+
+
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, runs, reports=None, **kwargs):
         self.runs = runs
@@ -60,7 +65,7 @@ def main():
     args = parser.parse_args()
     roots = args.runs
     if args.results_root:
-        roots += sorted(path for path in args.results_root.glob('*/*/*') if path.is_dir())
+        roots += discover_runs(args.results_root)
     roots = list(dict.fromkeys(path.resolve() for path in roots))
     if not roots:
         parser.error('specify at least one output directory or a populated --results-root')
