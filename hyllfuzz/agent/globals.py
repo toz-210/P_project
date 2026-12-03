@@ -10,6 +10,8 @@ import json
 
 # the maximum time the fuzzer can be stuck before the generator is started in seconds
 STUCK_THRESHOLD: int = 90
+# pause of the two monitor loops in main.py (the original did not pause)
+MONITOR_POLL_SEC = 1
 MAX_SELECTION_TRIES: int = 2
 MAX_PROMPT_TRIES: int = 2000
 
