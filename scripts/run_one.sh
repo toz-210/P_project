@@ -23,6 +23,10 @@
 #   3  ran the full time but did not stop cleanly: still running
 #      RUN_ONE_STOP_GRACE_SEC (default 30) s after SIGTERM and killed, or
 #      run.py exited non-zero; calls waiting for a result may be unrecorded
+# run_meta.json records the same code as exit_code, with stop_reason, so a
+# run started by hand can be told apart too: only exit_code 0 is a valid sample.
+# start_ts and end_ts have microseconds; end_ts is taken after everything has
+# stopped, so no queue file is newer than it.
 #
 # Environment: AFL_FUZZ (afl-fuzz to run), PYTHON (default python3), TARGETS_DIR
 # (default scripts/targets) and the variables of the target file.
@@ -120,7 +124,9 @@ else
     [ "${SAVE_LLM_IO:-0}" = 1 ] && cmd+=(--save_llm_io)
 fi
 
-START_EPOCH=$(date +%s)
+now() { "$PYTHON" -c 'import time; print(repr(time.time()))'; }
+START_TS=$(now)
+START_EPOCH=${START_TS%.*}
 echo "[run_one] $RUN_ID: ${cmd[*]}" >&2
 # own process group, so the fuzzer and the agent can be stopped together
 set -m
@@ -129,6 +135,7 @@ RUN_PID=$!
 set +m
 
 status=0
+stop_reason=completed
 deadline=$((START_EPOCH + DURATION))
 while kill -0 "$RUN_PID" 2>/dev/null; do
     [ "$(date +%s)" -ge "$deadline" ] && break
@@ -149,12 +156,14 @@ if kill -0 "$RUN_PID" 2>/dev/null; then
         kill -KILL -- "-$RUN_PID" 2>/dev/null
         wait "$RUN_PID" 2>/dev/null
         status=3
+        stop_reason=killed_after_grace
     else
         wait "$RUN_PID"
         code=$?
         if [ "$code" -ne 0 ]; then
             echo "[run_one] run.py exited with $code after SIGTERM (exit 3); see run_one.log" >&2
             status=3
+            stop_reason=nonzero_after_term
         fi
     fi
 else
@@ -162,23 +171,25 @@ else
     code=$?
     echo "[run_one] stopped after $(( $(date +%s) - START_EPOCH )) s of $DURATION s (exit $code); see run_one.log" >&2
     status=1
+    stop_reason=stopped_early
 fi
 # stray children (e.g. the agent's AutoTrace runs) of the group
 kill -TERM -- "-$RUN_PID" 2>/dev/null
-END_EPOCH=$(date +%s)
+END_TS=$(now)
 
 if [ ! -f "$OUT_DIR/master/fuzzer_stats" ]; then
     echo "[run_one] no master/fuzzer_stats: the fuzzer did not start (see run_one.log)" >&2
     status=1
+    stop_reason=not_started
 fi
 
 "$PYTHON" - "$OUT_DIR" "$RUN_ID" "$TARGET" "$FUZZER" "$REP_NAME" "$REPO_ROOT" \
     "$M1" "$M2" "$M3" "$M4" "$M5" "$TARGET_SEEDS" "$TARGET_SEEDS_SOURCE" \
-    "$DURATION" "$START_EPOCH" "$END_EPOCH" "$HYLLFUZZ_DIR" <<'PY' || status=1
+    "$DURATION" "$START_TS" "$END_TS" "$HYLLFUZZ_DIR" "$status" "$stop_reason" <<'PY' || status=1
 import datetime, json, os, platform, subprocess, sys
 
 (out_dir, run_id, target, fuzzer, rep_name, repo_root, m1, m2, m3, m4, m5,
- seeds, seeds_source, duration, start, end, hyllfuzz_dir) = sys.argv[1:]
+ seeds, seeds_source, duration, start, end, hyllfuzz_dir, exit_code, stop_reason) = sys.argv[1:]
 
 def run(*cmd):
     try:
@@ -245,7 +256,8 @@ def memory():
         return f"{int(b) // 1024 ** 3} GiB" if b.isdigit() else "unknown"
 
 def iso(ts):
-    return datetime.datetime.fromtimestamp(int(ts)).astimezone().isoformat()
+    return datetime.datetime.fromtimestamp(float(ts)).astimezone().isoformat(
+        timespec="microseconds")
 
 meta = {
     "run_id": run_id, "target": target, "fuzzer": fuzzer,
@@ -255,6 +267,7 @@ meta = {
                 "m5": m5 == "true"},
     "seed_dir": f"{seeds} ({seeds_source})", "duration_sec": int(duration), "cores": 1,
     "start_ts": iso(start), "end_ts": iso(end),
+    "exit_code": int(exit_code), "stop_reason": stop_reason,
     "machine": f"{cpu()}, {memory()}, {platform.system()} {platform.release()} {platform.machine()}",
 }
 with open(os.path.join(out_dir, "run_meta.json"), "w") as f:

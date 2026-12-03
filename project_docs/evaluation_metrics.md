@@ -161,7 +161,8 @@ results/<target>/<fuzzer>/<rep>/        예: results/jq/smart/01/
  "commit": "<git 커밋 해시>", "base_fuzzer": "AFL 2.57b", "model": "<로그의 모델 ID>",
  "methods": {"m1": true, "m2": true, "m3": false, "m4": false, "m5": false},
  "seed_dir": "<시드 경로와 출처>", "duration_sec": 21600, "cores": 1,
- "start_ts": "<ISO-8601>", "end_ts": "<ISO-8601>", "machine": "<CPU, 메모리, OS>"}
+ "start_ts": "<ISO-8601, 마이크로초>", "end_ts": "<ISO-8601, 마이크로초>",
+ "exit_code": 0, "stop_reason": "completed", "machine": "<CPU, 메모리, OS>"}
 ```
 
 `run_id`는 `llm_calls.jsonl`의 `run_id`와 같은 값입니다. `methods`로 ablation 구성을 구분합니다.
@@ -175,7 +176,7 @@ scripts/run_one.sh <fuzzer> <target> <out_dir> <duration_sec> [--methods m1,m2,.
 - `<fuzzer>`는 `afl`, `hyllfuzz`, `smart` 중 하나입니다.
 - 정해진 시간이 지나면 퍼저와 agent를 종료하고, `run_meta.json`을 `<out_dir>`에 씁니다.
 - 실패하면 0이 아닌 종료 코드를 돌려주고, 그때까지의 출력은 지우지 않습니다.
-- 구현: `scripts/run_one.sh`. 대상별 경로는 `scripts/targets/<target>.env`에 둡니다. `afl`은 agent 없이(`run.py --no_agent`), `hyllfuzz`는 원본 agent로, `smart`는 `--methods`(기본 `m1,m2,m3,m4`)로 돌립니다. 방법 5(`design_generator.md`)는 기본에 넣지 않고 `--methods`에 `m5`를 줄 때만 켭니다. 본 실험에 넣을지는 예비 실행 뒤 정합니다. 셋 다 같은 AFL 2.57b 빌드입니다. `run_id`는 `<target>-<fuzzer>-<out_dir의 마지막 이름>`이고 agent에도 같은 값을 넘깁니다. 인자가 잘못되면 종료 코드 2, 퍼저가 시간 전에 멈추면 1입니다. 시간을 다 채웠지만 깨끗하게 끝나지 않으면(SIGTERM 뒤 30초 안에 멈추지 않아 강제 종료했거나, `run.py`가 0이 아닌 코드로 끝남) 3입니다. 이때 결과 대기 중이던 호출이 기록되지 않았을 수 있으므로 정상 실행(0)과 같은 표본으로 쓰지 않습니다. 세 경우 모두 출력과 `run_meta.json`은 남깁니다.
+- 구현: `scripts/run_one.sh`. 대상별 경로는 `scripts/targets/<target>.env`에 둡니다. `afl`은 agent 없이(`run.py --no_agent`), `hyllfuzz`는 원본 agent로, `smart`는 `--methods`(기본 `m1,m2,m3,m4`)로 돌립니다. 방법 5(`design_generator.md`)는 기본에 넣지 않고 `--methods`에 `m5`를 줄 때만 켭니다. 본 실험에 넣을지는 예비 실행 뒤 정합니다. 셋 다 같은 AFL 2.57b 빌드입니다. `run_id`는 `<target>-<fuzzer>-<out_dir의 마지막 이름>`이고 agent에도 같은 값을 넘깁니다. 인자가 잘못되면 종료 코드 2, 퍼저가 시간 전에 멈추면 1입니다. 시간을 다 채웠지만 깨끗하게 끝나지 않으면(SIGTERM 뒤 30초 안에 멈추지 않아 강제 종료했거나, `run.py`가 0이 아닌 코드로 끝남) 3입니다. 이때 결과 대기 중이던 호출이 기록되지 않았을 수 있으므로 정상 실행(0)과 같은 표본으로 쓰지 않습니다. 세 경우 모두 출력과 `run_meta.json`은 남깁니다. 같은 코드를 `run_meta.json`의 `exit_code`에, 이유를 `stop_reason`(`completed`, `stopped_early`, `not_started`, `killed_after_grace`, `nonzero_after_term`)에 적으므로, `run_one.sh`를 직접 실행한 결과도 `exit_code`가 0인 것만 정상 표본으로 씁니다. 두 필드가 없는 이전 파일은 "알 수 없음"으로 봅니다. `start_ts`와 `end_ts`는 마이크로초까지 적고, `end_ts`는 퍼저와 agent가 모두 멈춘 뒤에 재므로 queue 파일의 수정 시각은 `end_ts`보다 늦지 않습니다.
 
 ## 11. 실험 규모
 
