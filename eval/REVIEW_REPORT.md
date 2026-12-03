@@ -167,3 +167,29 @@ producer/policy and actual-machine validation questions.
 No real fuzzing, LLM calls or long campaigns were started. Successful mock and
 small native tests do not establish real jq experiment readiness. Pending items
 above should be resolved before collecting data intended for final comparisons.
+
+## Late main update checked before delivery
+
+Another contributor merged #27 while this review was running. Main advanced to
+`4a91fb76c3bbe8c87eb940467fad534454ab3fd5`; the diff contains only shared runtime
+status/runbook documentation, no code or metric/log interface changes. This
+review did not push or merge main. The documentation was read; repeated code
+tests were unnecessary for this docs-only upstream update.
+
+A reports WSL2 Ubuntu 22.04.5 setup and one 300-second AFL smoke run completed
+in 301 seconds (`jq-afl-00`, d3ba1f0). That is A's recorded smoke evidence, not
+B's full-pipeline validation. The gcovr jq build, agent experiments and actual
+B4 namespace/toolchain validation remain pending. The recorded 301/300 duration
+also illustrates why B6's strict actual-duration grouping needs an agreed policy.
+
+The new runbook invokes `scripts/run_one.sh` directly, so it does not obtain B5's
+TSV snapshot or runner sidecar. Its `00` and `pre01` names are smoke/pilot names:
+B6 rejects rep=0/null and automatic discovery requires numeric repetitions.
+For comparable repeated experiments, use the reviewed canonical B5 workflow
+when approved, or explicitly agree how direct-launch completion and original
+queue timestamps will be captured before transfer. Do not invent timestamps,
+rewrite old metadata or label smoke data as valid repeated samples.
+
+At the delivery check, #18/#20/#21 CI passed and GitHub reported no conflicts.
+#28's existing check passed; its base is unchanged and its mergeability was
+being recomputed after the #18 head update. No PR was promoted or merged.
