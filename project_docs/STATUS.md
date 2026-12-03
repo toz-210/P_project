@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-03, Claude (Cowork 채팅) — 실험 장비 기록
+마지막 갱신: 2026-12-03, Claude (Cowork 채팅) — 실험 환경 구성, afl 5분 실행 확인
 
 ## 한 줄 요약
 
@@ -16,7 +16,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 ## 지금 하고 있는 일
 
-- **A: 방법 1~4 모두 구현**(PR #14~#17, #19). 단위 테스트 79개 통과. 실제 퍼저로는 아직 한 번도 안 돌려 봄 → Linux 실행이 가장 급함
+- **A: 방법 1~4 모두 구현**(PR #14~#17, #19). 단위 테스트 79개 통과. `afl` 비교군은 실험 노트북에서 5분 실행 확인(12/3). agent를 포함한 실행(`hyllfuzz`, `smart`)은 아직 → 가장 급함
 - **A: 방법 5 1단계 구현**(`agent/generator.py`, 테스트 11개). `run_one.sh`·`run_meta.json`에 `m5`를 넣는 것은 인터페이스 변경이라 정우 승인 대기(별도 PR). 2단계(생성기 재사용)는 새 로그 값이 필요해 정우와 논의 필요
 
 ## 다음 할 일
@@ -70,6 +70,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-03 · Claude (Cowork 채팅, 실험 환경 구성)
+- 실험 노트북에 WSL2(Ubuntu 22.04.5, 프로세서 8개·메모리 16GB)를 설치하고 AFL, AutoBug(e9patch), jq 두 벌을 빌드. `AutoTrace instrument` 100% 통과
+- 첫 실제 실행: `run_one.sh afl jq ~/results/jq/afl/00 300` 성공. 301초에 종료, `run_meta.json` 정상, `execs_per_sec` 670.92, `paths_total` 263
+- 환경과 기준 속도를 `experiment_machine.md` 2절에 기록. 파일만 고쳤고 커밋·push는 하지 않음
+- 다음: 노트북에 `claude` 설치와 실험 계정 로그인 → `hyllfuzz` 10분 → 1시간 예비 실행(12/4)
 
 ### 2026-12-03 · Claude (Cowork 채팅, 실험 장비 기록)
 - 실험용 노트북 확보(ASUS TUF Dash F15, i7-12650H, RAM 32GB, x64). 사양과 통제할 것을 `project_docs/experiment_machine.md`에 기록하고 문서 목록에 추가
