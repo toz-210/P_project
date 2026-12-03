@@ -159,7 +159,7 @@ results/<target>/<fuzzer>/<rep>/        예: results/jq/smart/01/
 ```json
 {"run_id": "jq-smart-01", "target": "jq", "fuzzer": "smart", "rep": 1,
  "commit": "<git 커밋 해시>", "base_fuzzer": "AFL 2.57b", "model": "<로그의 모델 ID>",
- "methods": {"m1": true, "m2": true, "m3": false, "m4": false},
+ "methods": {"m1": true, "m2": true, "m3": false, "m4": false, "m5": false},
  "seed_dir": "<시드 경로와 출처>", "duration_sec": 21600, "cores": 1,
  "start_ts": "<ISO-8601>", "end_ts": "<ISO-8601>", "machine": "<CPU, 메모리, OS>"}
 ```
@@ -175,7 +175,7 @@ scripts/run_one.sh <fuzzer> <target> <out_dir> <duration_sec> [--methods m1,m2,.
 - `<fuzzer>`는 `afl`, `hyllfuzz`, `smart` 중 하나입니다.
 - 정해진 시간이 지나면 퍼저와 agent를 종료하고, `run_meta.json`을 `<out_dir>`에 씁니다.
 - 실패하면 0이 아닌 종료 코드를 돌려주고, 그때까지의 출력은 지우지 않습니다.
-- 구현: `scripts/run_one.sh`. 대상별 경로는 `scripts/targets/<target>.env`에 둡니다. `afl`은 agent 없이(`run.py --no_agent`), `hyllfuzz`는 원본 agent로, `smart`는 `--methods`(기본 `m1,m2,m3,m4`)로 돌립니다. 셋 다 같은 AFL 2.57b 빌드입니다. `run_id`는 `<target>-<fuzzer>-<out_dir의 마지막 이름>`이고 agent에도 같은 값을 넘깁니다. 인자가 잘못되면 종료 코드 2, 퍼저가 시간 전에 멈추면 1입니다.
+- 구현: `scripts/run_one.sh`. 대상별 경로는 `scripts/targets/<target>.env`에 둡니다. `afl`은 agent 없이(`run.py --no_agent`), `hyllfuzz`는 원본 agent로, `smart`는 `--methods`(기본 `m1,m2,m3,m4`)로 돌립니다. 방법 5(`design_generator.md`)는 기본에 넣지 않고 `--methods`에 `m5`를 줄 때만 켭니다. 본 실험에 넣을지는 예비 실행 뒤 정합니다. 셋 다 같은 AFL 2.57b 빌드입니다. `run_id`는 `<target>-<fuzzer>-<out_dir의 마지막 이름>`이고 agent에도 같은 값을 넘깁니다. 인자가 잘못되면 종료 코드 2, 퍼저가 시간 전에 멈추면 1입니다.
 
 ## 11. 실험 규모
 
