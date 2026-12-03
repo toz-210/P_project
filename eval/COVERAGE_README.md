@@ -238,3 +238,54 @@ The legacy `benchmark/shared/run_fuzzer.sh` deletes original counters through
 modify it. Shared specifications, official fixtures, PR #18, PR #20 and
 `hyllfuzz/` remain unchanged. This file contains the B4 handoff instead of editing
 shared `STATUS.md`, per the requested `eval/`-only scope.
+
+## B1-B6 compatibility review (2026-12-03)
+
+The 20 existing tests were rerun with GCC/gcov 14.2.0 and gcovr 8.9. A restricted
+outer execution sandbox initially skipped nine replay/native tests because
+bubblewrap could not write its uid map. Running the same tests outside that
+outer restriction, with B4's own read-only mounts and PID/network namespaces
+unchanged, passed all 20. No unconfined replay fallback was added. This does not
+verify WSL2 Ubuntu 22.04 or jq.
+
+B5 serializes actual `st_mtime_ns` as decimal epoch seconds; B4 preserves those
+digits, sorts `(elapsed, filename)` and samples after all same-time seeds.
+B3 must consume the final CSV, summary and complete manifest together. A raw
+sample JSON is insufficient, even if its counts look valid. B6 already uses
+all three artifacts and excludes failed B5 runs separately. A complete B4
+measurement describes replay completeness, not proof that the original fuzzing
+campaign succeeded; keep B5 sidecars with the archive.
+
+### Unchanged provenance limitation requiring coordination
+
+The manifest records whether each seed timed out, but **does not record configured
+`--timeout-sec` or `--gcovr-timeout-sec`**. Two complete measurements made with
+different limits can therefore have identical provenance signatures in B6.
+No fields were added during this review: agree the additive artifact contract
+and corresponding B6 comparison policy before changing either side. Until then,
+retain the exact measurement command externally and manually verify equal limits.
+
+### Actual WSL2 machine checklist (not completed here)
+
+- Record Windows/WSL/kernel/Ubuntu versions and confirm WSL2, not WSL1. Run the
+  bubblewrap probe above under the intended standard user; verify mount, PID and
+  network namespaces. Diagnose host policy with the administrator if it fails;
+  do not disable isolation or use an automatic unconfined fallback.
+- Install bubblewrap and gcovr; record their versions. Build jq's gcov binary and
+  all notes with the same GCC version as the selected gcov. Run the empty-baseline
+  and tiny-C tests with that exact pair before trusting jq output. The known
+  gcovr 5.0/GCC 14 mismatch is not evidence about Ubuntu's default GCC 11 pair.
+- Provide jq's runtime libraries (check `ldd`), complete source/note tree, writable
+  private-copy space and a self-contained build without external symlinks. The
+  benchmark Dockerfile does not itself install bubblewrap or Claude.
+- Keep results/builds on the WSL Linux filesystem for the first validation.
+  Confirm queue timestamps survive archive transfer with nanosecond precision;
+  do not assume Windows-side copies or `/mnt/c` preserve all metadata.
+- Check the final queue mtime against `run_meta.json.end_ts`: the launcher uses
+  whole-second end timestamps while B5 preserves fractional file times. A seed
+  written in that final fraction can be rejected as outside the interval. Do not
+  round or clamp B4 times to hide this; coordinate timestamp precision with A.
+- Hash and stat original notes/counters before and after two independent short
+  measurements. Confirm no stale coverage is reused, final CSV/JSON agree and
+  every accepted seed has profile data. Use only an explicitly authorized real
+  experiment session for the jq campaign itself.
