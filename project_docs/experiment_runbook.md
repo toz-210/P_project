@@ -1,7 +1,7 @@
 # 실험 노트북 운영 안내
 
-- 상태: 작성 (2026-12-03). `afl` 5분 실행까지 확인, `claude` 설치와 agent 실행은 진행 중
-- 관련 문서: `experiment_machine.md`(사양과 환경), `evaluation_metrics.md`(지표, 실험 규모), `scripts/run_one.sh`
+- 상태: 갱신 (2026-12-04). 예비 실행 일곱 건까지 확인. 실행 기록과 사고는 `incidents.md`
+- 관련 문서: `experiment_machine.md`(사양과 환경), `incidents.md`(실행 기록과 사고), `evaluation_metrics.md`(지표, 실험 규모), `scripts/run_one.sh`
 
 ## 한 줄 요약
 
@@ -67,38 +67,57 @@ tmux new -s exp          # 새 세션. 안에서 위 명령 실행
 tmux attach -t exp       # 다시 들어가기
 ```
 
-## 5. 실행 후 확인
+## 5. 실행 중·실행 후 확인
+
+### 실행 중
+
+```bash
+pgrep -af run_one.sh      # 실행 스크립트
+pgrep -a afl-fuzz         # 퍼저
+```
+
+- **둘 다** 있어야 정상입니다. `afl-fuzz`만 있고 `run_one.sh`가 없으면 시간 제한이 사라진 상태입니다(`incidents.md` 사고 1). 8절의 첫 줄대로 정리합니다.
+- 실험이 도는 `tmux` 세션에서는 `Ctrl+C`를 누르지 않습니다. 빠져나올 때는 `Ctrl+b`를 눌렀다 뗀 뒤 `d`. 키 조작이 불안하면 빠져나오지 않고 창을 최소화합니다.
+- `pkill`은 먼저 `pgrep`으로 무엇이 돌고 있는지 확인한 뒤 한 번만 실행합니다. 예약해 둔 다음 실행이 막 시작되었을 수 있습니다(사고 2).
+- `run_one.sh`가 중단 신호를 처리하기 전까지는(`incidents.md` 6절 1번), LLM을 쓰는 긴 실행에 다른 창에서 안전장치를 겁니다: `sleep <계획 시간+900>; pkill -f "hyllfuzz/run.py"; pkill afl-fuzz`
+- 실행 중의 `llm_calls.jsonl`은 일부입니다. 판정을 기다리는 호출은 판정 뒤나 종료 때 한꺼번에 기록됩니다(`incidents.md` 발견 4). 결과는 `run_meta.json`이 생긴 뒤에 봅니다.
+- 예약은 다음 실행 하나까지만 겁니다. Ubuntu 창은 하나 이상 열어 둡니다.
+
+### 실행 후
 
 ```bash
 R=~/results/jq/hyllfuzz/00
 cat $R/run_meta.json
-grep -E "execs_done|execs_per_sec|paths_total" $R/master/fuzzer_stats
+grep -E "execs_done|execs_per_sec|paths_total|paths_imported" $R/master/fuzzer_stats
+ls $R/master/queue | grep -c sync:agent  # 퍼저가 가져간 agent 입력 수
 wc -l $R/agent/llm_calls.jsonl        # 호출·판단 기록 줄 수
-tail -3 $R/agent/llm_calls.jsonl
+grep -o '"decision": "[a-z]*"' $R/agent/llm_calls.jsonl | sort | uniq -c
 tail -15 $R/run_one.log
 ```
 
 | 확인 | 정상 |
 |---|---|
+| `run_one.sh`의 종료 코드와 마지막 출력 | 0. 1은 시간 전에 멈춤(예: `stopped after 129 s of 3600 s`), 3은 시간은 채웠으나 깨끗하게 끝나지 않음(PR #29부터). 0이 아니면 본 표본으로 쓰지 않음 |
+| `run_meta.json` | 있음. 없으면 `run_one.sh`가 중간에 중단된 것(사고 1) |
 | `run_meta.json`의 `start_ts`~`end_ts` | 지정한 시간과 거의 같음 |
-| `commit` | `-dirty`가 없음 |
-| `execs_per_sec` | 기준 속도(670.92, `experiment_machine.md`)와 크게 다르지 않음 |
+| `commit` | `-dirty`가 없음. 노트북이 `main`의 최신 커밋인지도 확인(`git log -1`) |
+| `execs_per_sec` | `afl`은 기준 속도 670.92(`experiment_machine.md`) 근처. agent가 도는 `hyllfuzz`·`smart`는 10~15% 낮은 것이 지금까지의 값(570~622) |
 | `llm_calls.jsonl` | `afl`에는 없음. `hyllfuzz`·`smart`는 정체가 생긴 뒤부터 줄이 늘어남 |
+| `decision`별 줄 수 | `smart`는 켠 방법에 맞는 값이 나오는지(`defer`는 방법 3, `dict`는 방법 1, `skip`은 방법 2). `defer`만 있고 `call`이 0이면 `incidents.md` 5절과 같은 상태 |
+| `result` | 지금은 `unsolved`가 실패를 뜻하지 않음. `sync:agent` 수와 함께 봄(`incidents.md` 발견 5) |
 
-## 6. 지금까지 확인한 것 (2026-12-03)
+## 6. 지금까지 확인한 것 (2026-12-04)
 
-- WSL2 Ubuntu 22.04.5 설치, AFL 2.57b·AutoBug(e9patch)·jq 두 벌 빌드. `AutoTrace instrument` 100%
-- `afl` 5분 실행 성공(run_id `jq-afl-00`, 커밋 `d3ba1f0`): 301초에 종료, `execs_done` 204144, `execs_per_sec` 670.92, `paths_total` 263
-- `claude` 설치와 팀 Max 계정 로그인. 모델 ID는 `claude-sonnet-5-5`, `claude -p`의 호출당 고정 부담은 약 580토큰
-- `hyllfuzz` 10분 실행(run_id `jq-hyllfuzz-00`, 커밋 `4a91fb7`):
-  - 호출 3건, 모두 시작 후 29~67초. 이후 533초 동안 호출 없음(경로가 계속 늘어 정체 없음)
-  - 시작 직후 3건은 잘못된 정체 판정: AFL 2.57b는 첫 새 경로 전까지 `last_path`가 0이라(`afl-fuzz.c:1512`) agent가 바로 정체로 봄(원본 버그)
-  - `agent/queue`에 입력 3개, `paths_imported` 0, `cycles_done` 0. AFL은 시드 5개를 처리할 때마다 가져오는데(`SYNC_INTERVAL`), 첫 바퀴의 결정적 단계가 길어 10분 안에 가져오지 않음. 600초 판정(`unsolved`)과 겹치는지 1시간 예비 실행에서 확인
-  - 응답 3건 중 2건에서 `Unsupported input type`, `Failed to evaluate the answer`. 앞의 것은 JSON 답이 `ast.literal_eval`로 dict가 되어 `{'a': 1}`처럼 깨진 입력으로 저장되는 원본 버그
-  - `Analyzing the seed queue`가 600초 동안 1회: 첫 분석이 쌓인 시드 수백 개를 하나씩 추적하느라 오래 걸린 것으로 추정(`agent/agent_tracker_stats`로 확인 예정)
-  - `execs_per_sec` 605.45(`afl` 단독 670.92보다 약 10% 낮음): agent 감시 루프의 코어 사용, 큐 분석의 AutoTrace 실행, 터보 클럭 저하로 추정
-- 원본 버그 3개(잘못된 정체 판정, 감시 루프의 코어 사용, JSON 답 깨짐)는 두 비교군에 똑같이 고치기로 하고 정우 승인 PR로 올림
-- 아직 안 한 것: 1시간 예비 실행 결과 확인(진행 중), `smart` 실행, gcovr용 jq 빌드
+실행 일곱 건의 목록, 수치, 사고, 발견, 고칠 것은 `incidents.md`에 있습니다. 여기에는 운영에 필요한 요점만 적습니다.
+
+- 환경: WSL2 Ubuntu 22.04.5, AFL 2.57b·AutoBug(e9patch)·jq 두 벌 빌드, `AutoTrace instrument` 100%. `claude` 설치와 팀 Max 계정 로그인, 모델 ID `claude-sonnet-5-5`, 호출당 고정 부담 약 580토큰
+- 노트북의 커밋은 `4a91fb7`(PR #29 이전)입니다. 다음 실행 전에 `git pull`로 `main`을 받습니다.
+- 정상 실행: `afl/00`(300초), `hyllfuzz/00`(600초, 호출 3건), `hyllfuzz/pre01`(3600초, 호출 16건, 입력 46,330 / 출력 10,453 토큰), `smart/pre02`(3600초, m1·m2·m3, 호출 0건, `defer` 10건)
+- 비교에 쓰지 않는 실행: `afl/pre01`(사고 1, 약 10.9시간. 정체 시점 참고용), `smart/pre01`(사고 2, 129초에 중단)
+- `afl` 단독의 경로 수는 약 2시간까지 빠르게 늘고 2시간~5시간 30분은 정체(852 → 878)입니다. 1시간 실행으로는 방법의 동작 여부만 보고, 한도 소모율은 정체 구간에서 다시 잽니다(`incidents.md` 2절).
+- 기준선(원본) 동작: 시작 직후와 실제 정체보다 잦은 정체 판정, 시드당 약 14초의 느린 시드 분석, 판정 뒤에 쓰이는 호출 기록, 실패를 뜻하지 않는 `unsolved`, 응답 형식 오류(`incidents.md` 4절). 원본 버그 3개(잘못된 정체 판정, 감시 루프의 코어 사용, JSON 답 깨짐)는 두 비교군에 똑같이 고치기로 함
+- `smart/pre02`: 방법 3이 11개 중 10개를 `independent`로 판정하고 `dependent`는 0건. 판별 1회에 약 2분. 방법 1·2는 실행되지 않음(`incidents.md` 5절)
+- 아직 안 한 것: `incidents.md` 6절의 수정(본 실험 전 필수), 정체 구간에서의 한도 소모율 측정, gcovr용 jq 빌드
 
 진행하면서 이 절과 `STATUS.md`를 갱신합니다.
 
@@ -117,13 +136,21 @@ tail -15 $R/run_one.log
 
 | 증상 | 확인할 것 |
 |---|---|
+| `afl-fuzz`는 도는데 `run_one.sh`가 없음 | 시간 제한이 사라진 상태(사고 1). `pgrep -af "hyllfuzz/run.py"`, `pgrep -a afl-fuzz`로 확인한 뒤 `pkill -TERM afl-fuzz`, `pkill -f hyllfuzz/run.py`를 한 번만 실행. `run_meta.json`은 남지 않으므로 그 실행은 비교에 쓰지 않음 |
+| 시간 전에 끝나고 `run_one.log` 마지막 줄이 `Signal received, stopping the fuzzer and the agent` | 누군가 퍼저나 `run.py`에 신호를 보냄(사고 2). 직전에 실행한 `pkill`, 예약 명령 확인. 새 폴더 이름으로 다시 실행 |
+| `run_one.sh`가 종료 코드 3 | 시간은 채웠지만 SIGTERM 뒤 30초 안에 멈추지 않았거나 `run.py`가 0이 아닌 코드로 끝남. 판정 대기 중인 호출이 기록되지 않았을 수 있음. `run_one.log` 확인, 본 표본으로 쓰지 않음 |
 | 몇 초 만에 끝나고 `no master/fuzzer_stats` | `tail -30 <out_dir>/run_one.log`. 퍼저가 시작하지 못함 |
 | `missing ...`으로 시작도 안 함 | 그 경로의 파일이 있는지. 대상 경로는 `scripts/targets/jq.env` |
 | `out_dir is not empty` | 다른 폴더 이름(반복 번호)을 씀. 기존 결과는 지우지 않음 |
 | `claude: command not found` | 터미널을 새로 열었는지, `~/.local/bin`이 PATH에 있는지 |
+| 실행 중 `llm_calls.jsonl`의 줄이 호출 수보다 적음 | 정상(발견 4). 판정을 기다리는 호출은 시드 분석이 한 바퀴 끝나거나 종료할 때 기록됨. 실제 호출 수는 `agent/` 로그의 호출 줄이나 `SAVE_LLM_IO=1`의 `llm_io/` 파일 수로 봄 |
+| 모든 호출이 `unsolved`인데 `paths_imported`가 0보다 큼 | 지금의 판정 방식 문제(발견 5). 해결 여부는 `sync:agent` 항목으로 따로 셈 |
+| `smart`에서 `defer`만 쌓이고 `call`이 0 | 방법 3의 판별 문제일 수 있음(`incidents.md` 5절, 6절 5번). 실행을 멈출 필요는 없지만 방법 1·2·4·5의 결과는 이 실행에서 얻을 수 없음 |
+| 응답 오류 `Unsupported input type`, `Failed to evaluate the answer` | 원본의 답 해석 문제(발견 6). 퍼저는 멈추지 않음. 건수만 기록 |
+| 실행 중 와이파이가 끊김 | 실행은 끄지 않음. 다시 연결하고(불안하면 휴대폰 핫스팟) 끊긴 시각과 다시 연결된 시각을 적음. `curl -sI https://api.anthropic.com \| head -1`로 연결 확인(LLM을 부르지 않음). 방법 2를 끈 실행(`hyllfuzz`, m1만)은 끊긴 동안 조건이 영구히 지워질 수 있어 비교에 쓰지 않음(`incidents.md` 사고 3) |
 | `llm_calls.jsonl`에 `error`만 쌓임 | `claude`가 로그인되어 있는지(`cd ~/scratch && claude`), 인터넷 연결 |
 | `rate_limit`이 반복됨 | Max 계정을 다른 곳에서 쓰고 있지 않은지. 한도 소모율과 함께 기록 |
-| `execs_per_sec`가 크게 낮음 | 어댑터 연결, 전원 모드, 다른 프로그램, 발열 |
+| `execs_per_sec`가 크게 낮음 | 어댑터 연결, 전원 모드, 다른 프로그램, 발열. agent가 도는 실행은 10~15% 낮은 것이 정상 |
 | Ubuntu가 사라지거나 실행이 끊김 | Windows 로그아웃·재부팅·절전 여부. `tmux attach -t exp`로 세션이 남았는지 |
 
 질문할 때는 실행한 명령, `run_meta.json`, `run_one.log`의 마지막 30줄을 그대로 붙입니다.
