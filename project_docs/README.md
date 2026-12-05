@@ -41,6 +41,7 @@
 | [experiment_machine.md](experiment_machine.md) | 실험 장비의 사양, 아직 확인하지 않은 것, 실험에서 통제할 것(코어 고정, 전원) | 장비나 실행 환경이 바뀔 때, 환경을 구성해 값을 확인했을 때 |
 | [experiment_runbook.md](experiment_runbook.md) | 실험 노트북 운영 안내: 계정을 나눠 쓰는 방식, 실행 명령, 실행 후 확인, 지금까지 확인한 것, 막혔을 때, 반납 전에 할 일 | 실행 방법이나 진행 상황이 바뀔 때 |
 | [incidents.md](incidents.md) | 실험 운영 기록과 사고: 실행 목록, `afl` 단독 실행의 정체 시점, 사고 2건, 원본 동작과 방법 3에서 발견한 것, 고쳐야 할 것, 운영 절차 | 실행을 돌렸을 때, 사고나 새 발견이 있을 때 |
+| [probe_tools.md](probe_tools.md) | AutoTrace 실행 측정 도구: `run_input`의 단계별 시간 재기, 방법 3 대조 시험 명령의 사용법과 출력 읽기 | 측정 도구가 바뀌거나 늘 때 |
 
 새 문서를 만들면 이 표에 한 줄을 추가합니다.
 
