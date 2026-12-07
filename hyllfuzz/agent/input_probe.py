@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from typing import Optional
 
 import globals
@@ -64,10 +65,12 @@ def norm_key(cond_key: str, base_dir: Optional[str] = None) -> str:
 
 
 def run_input(analyzer: str, source_code_dir: str, subject: str, args: Optional[str],
-              data: bytes) -> Optional[dict]:
+              data: bytes, timings: Optional[dict] = None) -> Optional[dict]:
     """
     Run `data` on the AutoTrace build and return {normalised cond_key: frozenset
     of branch ids taken}, or None if no trace or branch dump could be made.
+    `timings` (measurement only, tools/probe_timing.py): if given, filled with
+    exec_sec, trace_bytes, trace_lines, get_branch_sec and branch_lines.
     """
     cwd = os.getcwd()
     analyzer = os.path.abspath(analyzer) if os.sep in analyzer else analyzer
@@ -81,6 +84,7 @@ def run_input(analyzer: str, source_code_dir: str, subject: str, args: Optional[
         env = {**os.environ, "TRACE_DUMP": trace}
         kwargs = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
                       cwd=cwd, timeout=globals.PROBE_EXEC_TIMEOUT_SEC)
+        started = time.monotonic()
         try:
             # same three argument forms as utils.dump_execution_trace
             if args is None:
@@ -96,8 +100,14 @@ def run_input(analyzer: str, source_code_dir: str, subject: str, args: Optional[
         except OSError as e:
             logging.error(f"Probe run failed: {e}")
             return None
+        if timings is not None:
+            timings["exec_sec"] = time.monotonic() - started
         if not os.path.exists(trace):
             return None
+        if timings is not None:
+            timings["trace_bytes"] = os.path.getsize(trace)
+            timings["trace_lines"] = _count_lines(trace)
+        started = time.monotonic()
         try:
             result = subprocess.run([analyzer, "get-branch", source_code_dir, trace,
                                      "--output", "/dev/null"],
@@ -106,12 +116,25 @@ def run_input(analyzer: str, source_code_dir: str, subject: str, args: Optional[
         except (subprocess.TimeoutExpired, OSError) as e:
             logging.error(f"Probe get-branch failed: {e}")
             return None
+        if timings is not None:
+            timings["get_branch_sec"] = time.monotonic() - started
         dump = os.path.join(work, "BRANCH.dump")
         if result.returncode != 0 or not os.path.exists(dump):
             return None
-        return {norm_key(k, work): v for k, v in parse_branch_dump(dump).items()}
+        taken = parse_branch_dump(dump)
+        if timings is not None:
+            timings["branch_lines"] = len(taken)
+        return {norm_key(k, work): v for k, v in taken.items()}
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _count_lines(path: str) -> int:
+    count = 0
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            count += chunk.count(b"\n")
+    return count
 
 
 def parse_branch_dump(path: str) -> dict:

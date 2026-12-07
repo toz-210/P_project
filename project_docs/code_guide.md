@@ -292,6 +292,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `test_lookahead.py` | 방법 4: 함수 끝 찾기(문자열·주석 안 중괄호 무시), 프롬프트 반영 |
 | `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체 |
 | `test_roadblock_neighbors.py` | 방법 4 측정 도구 |
+| `test_probe_timing.py` | AutoTrace 실행 측정 도구, 대상 경로 읽기, `run_input`의 측정 인자 |
 | `scripts/tests/test_run_one.py` | 비교군별 실행, 방법 전달, 종료 처리, `run_meta.json`, 오류 코드 |
 
 테스트에서는 AutoTrace 빌드와 `autobug` 대신 같은 방식으로 동작하는 작은 가짜 스크립트를 실제로 실행합니다. **실제 퍼저와 실제 LLM으로는 아직 한 번도 돌려 보지 않았습니다**(Linux 필요).
@@ -306,6 +307,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `python3 hyllfuzz/agent/dict_stage.py --slice S.c --seed SEED --show` | 방법 1이 뽑는 상수와 후보 보기(Mac에서도 됨). `--cond` 등을 더 주면 실제 실행 |
 | `python3 hyllfuzz/agent/tools/dict_upper_bound.py <out>` | 기준선 실행에서 방법 1이 대신할 수 있는 몫의 상한 |
 | `python3 hyllfuzz/agent/tools/roadblock_neighbors.py <out>` | 기준선 로그에서 줄줄이·나란히 막힘의 호출 비율(방법 4의 효과 상한) |
+| `python3 hyllfuzz/agent/tools/probe_timing.py --target jq --seeds <queue>` | 입력 하나 확인(`run_input`)의 시간을 AutoTrace 실행과 `get-branch`로 나눠 잼(`probe_tools.md`, Linux) |
 
 두 측정 도구는 `SAVE_LLM_IO=1 scripts/run_one.sh hyllfuzz jq <out> 3600`으로 기준선을 한 번 돌린 결과에 씁니다.
 
