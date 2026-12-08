@@ -54,6 +54,16 @@ PROBE_MAX_BYTES: int = 8
 PROBE_MIN_REACHED: int = 2
 PROBE_EXEC_TIMEOUT_SEC: int = 10
 
+# Fast branch check (project_docs/incidents.md 5-4), used only where methods 1
+# and 3 run candidate inputs (input_probe.Prober): compare the lines that run
+# right after the condition line in the candidate's trace with the seed's, and
+# run `autobug get-branch` (about 90% of a probe's time) only on candidates
+# whose lines differ. FAST_CHECK_LINES: how many following lines of the same
+# function make up one signature. FAST_BRANCH_CHECK=0 in the environment turns
+# it off (every candidate then goes through get-branch, as before).
+FAST_BRANCH_CHECK: bool = os.environ.get("FAST_BRANCH_CHECK", "1") != "0"
+FAST_CHECK_LINES: int = 3
+
 # Method 1 (project_docs/design_dictionary_stage.md): before the first LLM call
 # for a roadblock, try up to DICT_MAX_CANDIDATES inputs made from up to
 # DICT_MAX_CONSTANTS constants of its slice; call the LLM only if none flips it.
