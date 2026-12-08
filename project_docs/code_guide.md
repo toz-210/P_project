@@ -199,7 +199,7 @@ flowchart TD
 |---|---|---|
 | `agent/dict_stage.py` | 1 | slice에서 상수 뽑기 → 시드에 넣어 후보 만들기 → 직접 실행해 확인. 혼자 실행하는 명령 포함 |
 | `agent/roadblock_state.py` | 2 | roadblock마다 시도 수, 레벨, 결과 대기, skip 상태. `Attempt`가 호출 한 번의 결과를 받아 반영 |
-| `agent/input_probe.py` | 3 (1·5도 사용) | **후보 입력을 AutoTrace 빌드로 실행해 그 조건에서 어느 분기를 탔는지 읽는 공용 도구**(`run_input`)와 방법 3의 판별 |
+| `agent/input_probe.py` | 3 (1·5도 사용) | **후보 입력을 AutoTrace 빌드로 실행해 그 조건에서 어느 분기를 탔는지 읽는 공용 도구**(`run_input`), 방법 1·3이 쓰는 빠른 분기 확인(`Prober`), 방법 3의 판별 |
 | `agent/lookahead.py` | 4 | 조건 줄 다음부터 함수 끝까지 소스를 잘라 slice에 붙임 |
 | `agent/generator.py` | 5 | 프롬프트의 답 형식 교체, LLM이 쓴 생성 프로그램을 격리 실행, 만든 입력 중 하나 고르기 |
 
@@ -208,6 +208,13 @@ flowchart TD
 1. 입력을 임시 파일로 쓰고 AutoTrace 빌드로 실행해 trace를 만듭니다.
 2. 임시 폴더에서 `autobug get-branch`를 돌려 `BRANCH.dump`를 읽습니다. 시드 감시 스레드도 작업 폴더에 같은 이름의 파일을 쓰므로, 겹치지 않게 임시 폴더를 씁니다.
 3. `{조건: 탄 분기 집합}`을 돌려줍니다. 호출하는 쪽은 "목표 조건에서 아직 안 덮인 분기를 탔나"를 봅니다.
+
+방법 1·3은 `run_input` 대신 **빠른 분기 확인**(`input_probe.Prober`, `incidents.md` 5-4절)을 씁니다. 2단계의 `get-branch`가 시간의 약 90%를 쓰기 때문입니다.
+
+1. 시드를 한 번 실행해, 기록에서 목표 조건의 줄이 나올 때마다 그 뒤에 같은 함수 안에서 실행된 줄 3개(`FAST_CHECK_LINES`)를 모아 둡니다(`successor_signatures`). `CLL`~`RET` 사이(호출된 함수의 줄)는 건너뜁니다. 어느 분기를 탔는지는 조건 바로 뒤에 어느 줄이 실행됐는지로 드러납니다.
+2. 후보를 실행해 같은 방법으로 줄을 모읍니다. 모두 시드에도 있던 것이면 "시드와 같은 분기"로 보고 `get-branch`를 건너뜁니다. 조건 줄이 아예 없으면 "도달하지 못함"입니다.
+3. 시드에 없던 줄이 하나라도 있으면 그 후보의 기록으로 `get-branch`를 돌려 확정합니다(정밀 확인). 빠른 확인이 틀리는 경우는 대부분 "달라졌다" 쪽이고, 정밀 확인이 바로잡습니다. 조건과 본문이 한 줄에 있으면 줄로는 구분되지 않는데, `get-branch`도 줄 단위로 판정하므로 마찬가지입니다.
+4. 시드의 기록에 조건 줄이 보이지 않으면(조건이 여러 줄에 걸친 경우 등) 그 roadblock은 모든 후보를 정밀 확인합니다. `FAST_BRANCH_CHECK=0` 환경 변수로 끌 수 있습니다. 원본의 시드 분석(`Cond_Tracker`)과 방법 5는 이것을 쓰지 않습니다.
 
 ---
 
@@ -288,6 +295,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `test_llm_client.py` | `claude -p` 출력 해석, 모든 실패 종류, 기록 형식, solved/unsolved 판정 |
 | `test_roadblock_state.py` | 방법 2: 레벨, 실패 세기, skip, 재선택 금지, 쉬기, 꺼졌을 때 원본과 같음, 스레드 |
 | `test_input_probe.py` | 방법 3: 판정 규칙, 실제 하위 프로세스 실행, 상대 경로, 루프 연동 |
+| `test_fast_check.py` | 빠른 분기 확인: 기록에서 조건 뒤 줄 뽑기(호출된 함수 건너뛰기, 반복 줄, 반환·종료, 경로), `get-branch` 생략·확정·대체 경로, 방법 1·3에서 결과가 꺼졌을 때와 같음 |
 | `test_dict_stage.py` | 방법 1: 상수 뽑기, 후보, 뒤집힘 확인, 기록, 루프 연동, 측정 도구 |
 | `test_lookahead.py` | 방법 4: 함수 끝 찾기(문자열·주석 안 중괄호 무시), 프롬프트 반영 |
 | `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체 |

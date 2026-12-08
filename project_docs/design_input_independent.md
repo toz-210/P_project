@@ -42,6 +42,7 @@ LLM을 부르기 전에, 그 roadblock을 처음 고른 시드로 다음을 합�
 - 프로그램은 agent의 작업 폴더에서 실행합니다(원본 `utils.dump_execution_trace`와 같음). `autobug get-branch`는 작업 폴더에 `BRANCH.dump`를 쓰는데, 시드 추적 스레드도 같은 파일을 쓰므로 임시 폴더에서 따로 돌립니다. 그래서 경로를 절대 경로로 바꾸고, 조건 키는 정규화해서 비교합니다.
 - 꺼져 있으면 실행도, 기록도, 선택 변화도 없습니다(테스트 `test_off_runs_no_probe`).
 - 로그 형식은 바뀌지 않습니다(`defer`와 `input_independent`는 이미 정의됨).
+- 2026-12-08부터 변형의 분기 확인은 빠른 분기 확인(`input_probe.Prober`)을 거칩니다. 시드와 같은 줄을 탄 변형은 `get-branch` 없이 시드와 같은 분기로 보고, 달라진 변형만 `get-branch`로 확정합니다. 판정 규칙은 그대로입니다(`code_guide.md` 5절, `incidents.md` 5-4절).
 
 ## 5. 평가에서 볼 것
 
