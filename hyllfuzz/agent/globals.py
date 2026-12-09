@@ -58,11 +58,20 @@ PROBE_EXEC_TIMEOUT_SEC: int = 10
 # and 3 run candidate inputs (input_probe.Prober): compare the lines that run
 # right after the condition line in the candidate's trace with the seed's, and
 # run `autobug get-branch` (about 90% of a probe's time) only on candidates
-# whose lines differ. FAST_CHECK_LINES: how many following lines of the same
-# function make up one signature. FAST_BRANCH_CHECK=0 in the environment turns
-# it off (every candidate then goes through get-branch, as before).
+# whose lines differ. A candidate counts as "same" only when its set of
+# signatures equals the seed's (incidents.md 5-5: a subset was wrong in 7 of 64
+# runs). FAST_CHECK_LINES: how many following lines of the same function make
+# up one signature. FAST_BRANCH_CHECK=0 in the environment turns it off (every
+# candidate then goes through get-branch, as before).
 FAST_BRANCH_CHECK: bool = os.environ.get("FAST_BRANCH_CHECK", "1") != "0"
 FAST_CHECK_LINES: int = 3
+# Trimmed trace (incidents.md 5-5, item 3), also only in input_probe.Prober:
+# before `get-branch`, keep only the trace lines of the condition's source file.
+# get-branch derives a condition's branches from the lines that run inside it,
+# which are all in its own file, so the result for that condition is the same
+# while get-branch reads far fewer lines and source files. TRIM_TRACE=0 in the
+# environment turns it off.
+TRIM_TRACE: bool = os.environ.get("TRIM_TRACE", "1") != "0"
 
 # Method 1 (project_docs/design_dictionary_stage.md): before the first LLM call
 # for a roadblock, try up to DICT_MAX_CANDIDATES inputs made from up to

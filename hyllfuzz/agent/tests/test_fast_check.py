@@ -25,7 +25,10 @@ import llm_log  # noqa: E402
 # The fake AutoTrace build writes a trace like the real one:
 #   main() runs parse.c:42 (unless the input starts with "n"), whose condition
 #   calls util.c (1..3 lines, set by the third byte), then parse.c:43 if the
-#   input starts with "x" (branch 1), else parse.c:45 (branch 2).
+#   input starts with "x" (branch 1), else parse.c:45 (branch 2). If the second
+#   byte is "L" the condition runs a second time (a loop) and goes to parse.c:45.
+# Lines of xparse.c (another file whose name ends like parse.c) follow, to
+# check that trimming keeps only the condition's file.
 # FAKE_HIDE_COND=1 leaves the condition line out of the trace (as a condition
 # written over several lines can).
 FAKE_SUBJECT = """#!/usr/bin/env python3
@@ -45,21 +48,28 @@ if data[:1] != b"n":
     if not hide:
         out.append("EXE #1 %s/parse.c:42" % src)
     out.append("EXE #1 %s/parse.c:%d" % (src, 43 if data[:1] == b"x" else 45))
-out += ["EXE #1 %s/main.c:9" % src, "RET #1 %s/main.c:10" % src]
+    if data[1:2] == b"L":
+        out += ["EXE #1 %s/parse.c:42" % src, "EXE #1 %s/parse.c:45" % src]
+out += ["EXE #1 %s/xparse.c:42" % src, "EXE #1 %s/main.c:9" % src, "RET #1 %s/main.c:10" % src]
 open(os.environ["TRACE_DUMP"], "w").write("\\n".join(out) + "\\n")
 """
 
-# The fake autobug counts its calls and reads the branch of parse.c:42 from the trace.
+# The fake autobug counts its calls, records the files named in the trace it
+# got, and reads the branches of parse.c:42 from the trace.
 FAKE_AUTOBUG = """#!/usr/bin/env python3
 import os, sys
 cmd, src, trace = sys.argv[1], sys.argv[2], sys.argv[3]
 assert cmd == "get-branch"
 with open(os.environ["FAKE_COUNT"], "a") as f:
     f.write("x")
-text = open(trace).read()
+locs = [l.split(" ")[-1] for l in open(trace).read().split("\\n") if l]
+with open(os.environ["FAKE_FILES"], "a") as f:
+    f.write(" ".join(sorted({os.path.basename(l.rpartition(":")[0]) for l in locs})) + "\\n")
+taken = sorted({1 if l.endswith("/parse.c:43") else 2 for l in locs
+                if l.endswith("/parse.c:43") or l.endswith("/parse.c:45")})
 lines = []
-if "parse.c:43" in text or "parse.c:45" in text:
-    lines.append(f"{src}/parse.c:42 [{1 if 'parse.c:43' in text else 2}]/2")
+if taken:
+    lines.append(f"{src}/parse.c:42 [{','.join(map(str, taken))}]/2")
 open("BRANCH.dump", "w").write("\\n".join(lines) + "\\n")
 """
 
@@ -150,14 +160,18 @@ class Base(unittest.TestCase):
         self.cond = os.path.join(self.src_dir, "parse.c") + ":42"
         self.log_path = os.path.join(root, "llm_calls.jsonl")
         llm_log.init(self.log_path, run_id="t", source_code_dir=self.src_dir)
-        self.saved = {n: getattr(globals, n) for n in ("FAST_BRANCH_CHECK", "PROBE_MUTANTS")}
+        self.files_file = os.path.join(root, "files")
+        self.saved = {n: getattr(globals, n)
+                      for n in ("FAST_BRANCH_CHECK", "PROBE_MUTANTS", "TRIM_TRACE")}
         globals.FAST_BRANCH_CHECK = True
+        globals.TRIM_TRACE = True
         self.cwd = os.getcwd()
         self.run_dir = os.path.join(root, "run")
         os.makedirs(self.run_dir)
         os.chdir(self.run_dir)
         self.env = mock.patch.dict(os.environ, {"FAKE_SRC": self.src_dir,
                                                 "FAKE_COUNT": self.count_file,
+                                                "FAKE_FILES": self.files_file,
                                                 "FAKE_HIDE_COND": "0"})
         self.env.start()
 
@@ -175,6 +189,13 @@ class Base(unittest.TestCase):
             return 0
         with open(self.count_file) as f:
             return len(f.read())
+
+    def files_seen(self):
+        """Per get-branch call, the source files named in the trace it got."""
+        if not os.path.exists(self.files_file):
+            return []
+        with open(self.files_file) as f:
+            return [line.split() for line in f.read().splitlines()]
 
     def prober(self):
         return input_probe.Prober(self.autobug, self.src_dir, self.subject, "@@", self.cond)
@@ -237,6 +258,69 @@ class ProberTest(Base):
         input_probe.run_input(self.autobug, self.src_dir, self.subject, "@@", b"xa")
         self.assertEqual(self.get_branch_calls(), 2)
         self.assertEqual(os.listdir(self.run_dir), [])   # no trace or BRANCH.dump left here
+
+
+class EqualityTest(Base):
+    """incidents.md 5-5: a candidate whose signatures are a subset of the seed's
+    is not "the same"; it goes through get-branch."""
+
+    def test_subset_of_the_seed_signatures_goes_through_get_branch(self):
+        saved = globals.FAST_CHECK_LINES
+        self.addCleanup(setattr, globals, "FAST_CHECK_LINES", saved)
+        globals.FAST_CHECK_LINES = 1     # signatures: (parse.c:43,) and (parse.c:45,)
+        p = self.prober()
+        self.assertEqual(p.set_seed(b"xL\x00"), frozenset({1, 2}))   # a loop: both branches
+        self.assertEqual(p.taken(b"xa\x00"), frozenset({1}))         # one iteration only
+        self.assertEqual(p.last_how, "precise")
+        self.assertEqual(self.get_branch_calls(), 2)
+        self.assertTrue(p.last_sigs < p.seed_sigs)
+
+    def test_equal_signatures_are_decided_fast(self):
+        p = self.prober()
+        p.set_seed(b"xL\x00")
+        self.assertEqual(p.taken(b"xL\x01"), frozenset({1, 2}))
+        self.assertEqual(p.last_how, "fast")
+        self.assertEqual(self.get_branch_calls(), 1)
+
+
+class TrimTest(Base):
+    """trim_trace and its use before get-branch (incidents.md 5-5, item 3)."""
+
+    def test_trim_keeps_only_lines_of_the_condition_file(self):
+        trace = os.path.join(self.tmp.name, "t.dump")
+        out = os.path.join(self.tmp.name, "t.trim")
+        with open(trace, "w") as f:
+            f.write(f"CLL #1 {self.src_dir}/main.c:1\n"
+                    f"EXE #1 {self.src_dir}/parse.c:42\n"
+                    f"CLL #1 {self.src_dir}/parse.c:7\n"
+                    f"EXE #1 {self.src_dir}/xparse.c:42\n"
+                    f"RET #1 {self.src_dir}/parse.c:9\n"
+                    f"EXE #1 parse.c:43\n")
+        self.assertEqual(input_probe.trim_trace(trace, self.cond, out), 4)
+        with open(out) as f:
+            kept = f.read().splitlines()
+        self.assertEqual([l.split(" ")[-1].rpartition("/")[2] for l in kept],
+                         ["parse.c:42", "parse.c:7", "parse.c:9", "parse.c:43"])
+
+    def test_get_branch_gets_the_trimmed_trace_and_the_same_answer(self):
+        p = self.prober()
+        self.assertEqual(p.set_seed(b"xa\x00"), frozenset({1}))
+        self.assertEqual(p.taken(b"ya\x00"), frozenset({2}))
+        self.assertEqual(p.taken(b"xL\x00"), frozenset({1, 2}))
+        self.assertEqual(self.files_seen(), [["parse.c"]] * 3)
+        globals.TRIM_TRACE = False
+        q = self.prober()
+        self.assertEqual(q.set_seed(b"xa\x00"), frozenset({1}))
+        self.assertEqual(q.taken(b"ya\x00"), frozenset({2}))
+        self.assertEqual(q.taken(b"xL\x00"), frozenset({1, 2}))
+        self.assertIn("main.c", self.files_seen()[-1])
+
+    def test_no_line_of_the_file_means_unreached_without_get_branch(self):
+        globals.FAST_BRANCH_CHECK = False
+        p = self.prober()
+        p.set_seed(b"xa\x00")
+        self.assertIsNone(p.taken(b"na\x00"))
+        self.assertEqual(self.get_branch_calls(), 1)
 
 
 class Method3Test(Base):

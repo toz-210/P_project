@@ -74,8 +74,10 @@ class Base(unittest.TestCase):
         self.log_path = os.path.join(root, "llm_calls.jsonl")
         llm_log.init(self.log_path, run_id="t", source_code_dir=self.src_dir)
         names = ("input_independence_check", "context_escalation", "interesting_conds",
-                 "cond_status", "fuzzer_seed_queue", "agent_solver_stats", "PROBE_MUTANTS")
+                 "cond_status", "fuzzer_seed_queue", "agent_solver_stats", "PROBE_MUTANTS",
+                 "TRIM_TRACE")
         self.saved = {n: getattr(globals, n) for n in names}
+        globals.TRIM_TRACE = False   # the fake trace is the input, not AutoTrace lines
         globals.input_independence_check = True
         globals.context_escalation = False
         self.cond = os.path.join(self.src_dir, "parse.c") + ":42"

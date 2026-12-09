@@ -18,8 +18,12 @@ Fast branch check (project_docs/incidents.md 5-4): `get-branch` takes about 90%
 of a probe's time, so `Prober` first compares, in the candidate's trace, the
 lines that run right after the condition line with the seed's
 (`successor_signatures`). Only a candidate whose lines differ goes through
-`get-branch`; the others take the seed's branches. Used by methods 1 and 3 only;
-`run_input` and the tracker's seed analysis (task.Cond_Tracker) are unchanged.
+`get-branch`; the others take the seed's branches. A candidate is "the same" only
+when its set of line signatures equals the seed's (incidents.md 5-5). When
+get-branch does run, it gets a trace trimmed to the condition's source file
+(`trim_trace`), which gives the same branches for that condition. Used by
+methods 1 and 3 only; `run_input` and the tracker's seed analysis
+(task.Cond_Tracker) are unchanged.
 """
 import logging
 import os
@@ -235,15 +239,52 @@ def successor_signatures(trace_path: str, cond_key: str, source_code_dir: str,
     return frozenset(sigs) if reached else None
 
 
+def trim_trace(trace_path: str, cond_key: str, out_path: str) -> Optional[int]:
+    """
+    Copy to `out_path` only the trace lines (EXE, CLL and RET) whose file has
+    the basename of the condition's file. Returns the number of lines kept, or
+    None if the trace cannot be read or written.
+
+    Why the branches of `cond_key` stay the same (AutoBug.cpp summarizeTrace):
+    get-branch looks at each trace line on its own, finds the if/switch arm of
+    its function that the line lies in and ORs that arm into the condition's
+    mask. The lines inside a condition are in the condition's file, so lines
+    of other files never change its mask. autobug finds a trace file by its
+    basename (resolvePath), so keeping every line with that basename keeps all
+    lines it could map to the condition's file. Source files are parsed only
+    when a trace line names them, so fewer files are parsed too.
+    """
+    path = cond_key.rpartition(":")[0]
+    needle = (os.path.basename(path) + ":").encode()
+    kept = 0
+    try:
+        with open(trace_path, "rb") as src, open(out_path, "wb") as out:
+            for raw in src:
+                i = raw.find(needle)
+                # the location is the last field: preceded by "/" or the space
+                if i > 0 and raw[i - 1] in (0x2F, 0x20):
+                    out.write(raw)
+                    kept += 1
+    except OSError as e:
+        logging.error(f"Trace trim failed: {e}")
+        return None
+    return kept
+
+
 class Prober:
     """
     Runs candidate inputs for one condition and reads the branches they take
     there, comparing each with one seed. With the fast check on, a candidate
-    whose lines after the condition are all among the seed's is taken to go
-    the seed's way, and `get-branch` is not run for it; one that does not reach
-    the condition line gives None, also without `get-branch`. Only the others
-    (and every candidate when the check is off, or when the seed's trace does
-    not show the condition line) go through `get-branch`, on the same trace.
+    whose set of line signatures after the condition equals the seed's is taken
+    to go the seed's way, and `get-branch` is not run for it; one that does not
+    reach the condition line gives None, also without `get-branch`. Only the
+    others (and every candidate when the check is off, or when the seed's trace
+    does not show the condition line) go through `get-branch`, on the same
+    trace, trimmed to the condition's file when TRIM_TRACE is on.
+
+    `last_how` and `last_sigs` describe the last candidate (for
+    tools/probe_control.py): how it was decided ("fast", "unreached",
+    "precise") and its signatures (None if not computed or not reached).
     """
 
     def __init__(self, analyzer: str, source_code_dir: str, subject: str,
@@ -256,6 +297,8 @@ class Prober:
         self.seed_sigs: Optional[frozenset] = None
         self.fast_skipped = 0     # candidates decided without get-branch
         self.precise = 0          # candidates that went through get-branch
+        self.last_how: Optional[str] = None
+        self.last_sigs: Optional[frozenset] = None
 
     def _run(self, data: bytes, fn):
         work = tempfile.mkdtemp(prefix="probe_")
@@ -264,6 +307,21 @@ class Prober:
             return fn(trace, work) if trace is not None else None
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+    def _precise(self, trace: str, work: str) -> Optional[frozenset]:
+        """
+        get-branch on `trace` (trimmed to the condition's file when TRIM_TRACE
+        is on); the branches taken at the condition, or None.
+        """
+        if globals.TRIM_TRACE:
+            trimmed = os.path.join(work, "TRACE.trim.dump")
+            kept = trim_trace(trace, self.key, trimmed)
+            if kept == 0:
+                return None        # no line of the condition's file ran
+            if kept is not None:
+                trace = trimmed
+        taken = _get_branch(self.analyzer, self.source_code_dir, trace, work)
+        return taken.get(self.key) if taken else None
 
     def set_seed(self, data: bytes, seed_taken: Optional[frozenset] = None) -> Optional[frozenset]:
         """
@@ -278,8 +336,7 @@ class Prober:
                 self.seed_sigs = successor_signatures(trace, self.key, self.source_code_dir)
             if seed_taken is not None:
                 return seed_taken
-            taken = _get_branch(self.analyzer, self.source_code_dir, trace, work)
-            return taken.get(self.key) if taken else None
+            return self._precise(trace, work)
         result = self._run(data, fn)
         self.seed_taken = result if result is not None else seed_taken
         if globals.FAST_BRANCH_CHECK and self.seed_sigs is None:
@@ -292,18 +349,22 @@ class Prober:
         The branches `data` takes at the condition; None if it does not reach
         the condition or the run failed.
         """
+        self.last_how, self.last_sigs = None, None
         def fn(trace, work):
             if globals.FAST_BRANCH_CHECK and self.seed_sigs is not None:
                 sigs = successor_signatures(trace, self.key, self.source_code_dir)
+                self.last_sigs = sigs
                 if sigs is None:
                     self.fast_skipped += 1
+                    self.last_how = "unreached"
                     return None                    # the condition line never ran
-                if sigs <= self.seed_sigs:
+                if sigs == self.seed_sigs:
                     self.fast_skipped += 1
+                    self.last_how = "fast"
                     return self.seed_taken         # same lines as the seed: same branches
             self.precise += 1
-            taken = _get_branch(self.analyzer, self.source_code_dir, trace, work)
-            return taken.get(self.key) if taken else None
+            self.last_how = "precise"
+            return self._precise(trace, work)
         return self._run(data, fn)
 
     def summary(self) -> str:

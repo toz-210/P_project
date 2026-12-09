@@ -1,24 +1,36 @@
 """
 Control test for method 3 and the fast branch check, on one seed
-(project_docs/incidents.md 5: no `dependent` verdict was ever seen in a run).
+(project_docs/incidents.md 5 and 5-5).
 
 1. Runs the seed and PROBE_MUTANTS byte mutants through `autobug get-branch`
-   (the precise path) and judges every condition the seed reaches, so the
-   verdicts can be read per source file: conditions in the input parser should
-   come out `dependent`, conditions in start-up code `independent`.
-2. For a sample of conditions, runs the same mutants through input_probe.Prober
-   (the fast check) and counts how often it gives the same branches.
+   on the whole trace (the precise path) and judges every condition the seed
+   reaches, so the verdicts can be read per source file: conditions in the
+   input parser should come out `dependent`, conditions in start-up code
+   `independent`.
+2. Trimmed trace check (5-5, item 3): for every input and every source file
+   with a condition in its result, runs get-branch again on the trace trimmed
+   to that file (input_probe.trim_trace) and compares the branches of that
+   file's conditions with the whole-trace result, with the time of each call.
+   Skip it with --no-trim-check.
+3. For a sample of conditions, runs the same mutants through
+   input_probe.Prober (fast check, then the trimmed get-branch; TRIM_TRACE=0
+   and FAST_BRANCH_CHECK=0 in the environment turn either off) and counts how
+   often it gives the same branches as the precise path. Every mismatch is
+   printed with how it was decided and the line signatures that differ
+   (5-5, item 1), and so is every run where the old rule (signatures a subset
+   of the seed's) would have answered wrongly.
 
 No LLM is called and nothing is written outside temporary folders.
 
     python3 hyllfuzz/agent/tools/probe_control.py --subject <x.autotrace> \
         --source-dir <src> --analyzer <autobug> --args ". @@" --seed <file> \
-        [--sample 8] [--rng 1]
+        [--sample 8] [--rng 1] [--no-trim-check]
 """
 import argparse
 import collections
 import os
 import random
+import shutil
 import sys
 import tempfile
 import time
@@ -31,6 +43,59 @@ import input_probe  # noqa: E402
 NAMES = {True: "independent", False: "dependent", None: "undecided"}
 
 
+def fmt(taken) -> str:
+    return "-" if taken is None else "[" + ",".join(map(str, sorted(taken))) + "]"
+
+
+def short(sig: tuple) -> str:
+    return " > ".join(os.path.basename(x) for x in sig)
+
+
+def precise_run(analyzer, source_dir, subject, args, data, trim, stats):
+    """
+    One input on the precise path: trace it, run get-branch on the whole trace
+    and, with `trim`, once more per source file on the trace trimmed to it.
+    Returns the whole-trace result ({} on failure). Adds to `stats`.
+    """
+    work = tempfile.mkdtemp(prefix="control_run_")
+    try:
+        trace = input_probe._trace(subject, args, data, work)
+        if trace is None:
+            return {}
+        started = time.monotonic()
+        full = input_probe._get_branch(analyzer, source_dir, trace, work) or {}
+        stats["full_sec"].append(time.monotonic() - started)
+        if not trim:
+            return full
+        by_file = collections.defaultdict(list)
+        for key in full:
+            by_file[key.rpartition(":")[0]].append(key)
+        for path, keys in sorted(by_file.items()):
+            trimmed = os.path.join(work, "TRACE.trim.dump")
+            sub = os.path.join(work, "trim")
+            os.makedirs(sub, exist_ok=True)
+            started = time.monotonic()
+            kept = input_probe.trim_trace(trace, keys[0], trimmed)
+            part = (input_probe._get_branch(analyzer, source_dir, trimmed, sub) or {}) \
+                if kept else {}
+            stats["trim_sec"].append(time.monotonic() - started)
+            stats["trim_lines"].append(kept or 0)
+            same_file = set(keys) | {k for k in part if k.rpartition(":")[0] == path}
+            for key in sorted(same_file):
+                stats["compared"] += 1
+                if full.get(key) != part.get(key):
+                    stats["wrong"].append((stats["input"], key, full.get(key), part.get(key)))
+            shutil.rmtree(sub, ignore_errors=True)
+        return full
+    finally:
+        stats["input"] += 1
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def avg(xs) -> float:
+    return sum(xs) / len(xs) if xs else 0.0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Method 3 control test on one seed.")
     p.add_argument("--subject", required=True, help="the AutoTrace build")
@@ -41,6 +106,8 @@ def main(argv=None) -> int:
     p.add_argument("--sample", type=int, default=8,
                    help="conditions to run through the fast check (default 8, 0 = skip)")
     p.add_argument("--rng", type=int, default=1, help="random seed for the mutants")
+    p.add_argument("--no-trim-check", action="store_true",
+                   help="skip the trimmed-trace comparison (step 2)")
     a = p.parse_args(argv)
 
     subject = os.path.abspath(a.subject)
@@ -52,13 +119,18 @@ def main(argv=None) -> int:
     rng = random.Random(a.rng)
     mutants = [input_probe.mutate(seed, rng) for _ in range(globals.PROBE_MUTANTS)]
     os.chdir(tempfile.mkdtemp(prefix="control_"))  # the target runs in the CWD
+    print(f"FAST_BRANCH_CHECK={int(globals.FAST_BRANCH_CHECK)} "
+          f"TRIM_TRACE={int(globals.TRIM_TRACE)} FAST_CHECK_LINES={globals.FAST_CHECK_LINES}")
 
+    trim = not a.no_trim_check
+    stats = {"full_sec": [], "trim_sec": [], "trim_lines": [], "compared": 0, "wrong": [],
+             "input": 0}
     started = time.monotonic()
-    base = input_probe.run_input(analyzer, source_dir, subject, args, seed)
+    base = precise_run(analyzer, source_dir, subject, args, seed, trim, stats)
     if not base:
         print("the seed gave no branch dump", file=sys.stderr)
         return 1
-    precise = [input_probe.run_input(analyzer, source_dir, subject, args, m) or {}
+    precise = [precise_run(analyzer, source_dir, subject, args, m, trim, stats)
                for m in mutants]
     print(f"seed {os.path.basename(a.seed)} ({len(seed)} bytes), {len(base)} conditions, "
           f"{len(mutants)} mutants, precise path {time.monotonic() - started:.0f} s\n")
@@ -78,6 +150,23 @@ def main(argv=None) -> int:
     print(f"{'total':<40} {total['dependent']:>9} {total['independent']:>11} "
           f"{total['undecided']:>9}\n")
 
+    if trim:
+        wrong = stats["wrong"]
+        print(f"trimmed trace against the whole trace: {stats['compared'] - len(wrong)} of "
+              f"{stats['compared']} condition results agree "
+              f"({len(stats['trim_sec'])} trimmed get-branch runs)")
+        print(f"  whole trace: get-branch {avg(stats['full_sec']):.2f} s on average")
+        print(f"  trimmed:     trim + get-branch {avg(stats['trim_sec']):.2f} s on average, "
+              f"max {max(stats['trim_sec'], default=0):.2f} s, "
+              f"{avg(stats['trim_lines']):.0f} lines kept on average")
+        for i, key, full, part in wrong[:40]:
+            rel = os.path.relpath(key, os.path.realpath(source_dir))
+            print(f"  MISMATCH input {i} ({'seed' if i == 0 else 'mutant'}) {rel}: "
+                  f"whole {fmt(full)} trimmed {fmt(part)}")
+        if len(wrong) > 40:
+            print(f"  ... {len(wrong) - 40} more")
+        print()
+
     if a.sample <= 0:
         return 0
     # half of the sample from dependent conditions, the rest from the others
@@ -87,22 +176,52 @@ def main(argv=None) -> int:
     rng.shuffle(other)
     half = min(len(dep), (a.sample + 1) // 2)
     sample = dep[:half] + other[:a.sample - half]
-    same = differ = 0
+    same = differ = old_differ = 0
+    seconds = []
     print(f"fast check against the precise path, {len(sample)} conditions:")
     for key in sample:
         prober = input_probe.Prober(analyzer, source_dir, subject, args, key)
         prober.set_seed(seed, seed_taken=base[key])
         started = time.monotonic()
-        wrong = 0
-        for m, pm in zip(mutants, precise):
-            if prober.taken(m) != pm.get(key):
+        wrong = old_wrong = 0
+        notes = []
+        for idx, (m, pm) in enumerate(zip(mutants, precise), 1):
+            got, want = prober.taken(m), pm.get(key)
+            sigs, seed_sigs = prober.last_sigs, prober.seed_sigs
+            # what the old rule (a subset of the seed's signatures = same) answered
+            old = got
+            if sigs is not None and seed_sigs is not None and sigs <= seed_sigs:
+                old = prober.seed_taken
+            if got != want:
                 wrong += 1
+            if old != want:
+                old_wrong += 1
+            if got != want or old != want:
+                note = (f"    mutant {idx}: {prober.last_how}, answer {fmt(got)}, "
+                        f"old rule {fmt(old)}, precise {fmt(want)}")
+                if sigs is not None and seed_sigs is not None:
+                    only_seed = sorted(seed_sigs - sigs)
+                    only_mut = sorted(sigs - seed_sigs)
+                    note += (f"\n      signatures: seed {len(seed_sigs)}, mutant {len(sigs)}, "
+                             f"only in seed {len(only_seed)}, only in mutant {len(only_mut)}")
+                    for sig in only_seed[:3]:
+                        note += f"\n        seed only:   {short(sig)}"
+                    for sig in only_mut[:3]:
+                        note += f"\n        mutant only: {short(sig)}"
+                notes.append(note)
+        took = time.monotonic() - started
+        seconds.append(took / max(1, len(mutants)))
         same += len(mutants) - wrong
         differ += wrong
+        old_differ += old_wrong
         rel = os.path.relpath(key, os.path.realpath(source_dir))
-        print(f"  {rel:<36} {NAMES[verdicts[key]]:<11} mismatches {wrong}/{len(mutants)}  "
-              f"{time.monotonic() - started:.1f} s  ({prober.summary()})")
-    print(f"\nfast check agreed on {same} of {same + differ} mutant runs")
+        print(f"  {rel:<36} {NAMES[verdicts[key]]:<11} mismatches {wrong}/{len(mutants)} "
+              f"(old rule {old_wrong})  {took:.1f} s  ({prober.summary()})")
+        for note in notes:
+            print(note)
+    print(f"\nfast check agreed on {same} of {same + differ} mutant runs "
+          f"(old subset rule: {same + differ - old_differ}); "
+          f"{avg(seconds):.2f} s per candidate on average, max {max(seconds, default=0):.2f} s")
     return 0
 
 
