@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-08, Claude Code — 빠른 분기 확인(incidents 5-4절 1~3번) 구현, 노트북 재측정 전
+마지막 갱신: 2026-12-09, Claude (Cowork 채팅) — 빠른 확인의 불일치 발견(incidents 5-5절), 수정 전
 
 ## 한 줄 요약
 
@@ -75,6 +75,14 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-09 오후 · Claude (Cowork 채팅, 노트북 검증 결과)
+- **빠른 확인에 결함**: `probe_control.py` 대조에서 64건 중 7건이 정밀 경로와 불일치(`jv_parse.c:157` 5/8, `:669` 2/8, 모두 `get-branch` 없이 낸 답). 입력을 읽는 반복문의 조건은 7/8이 `get-branch`로 넘어가 93~126초로 효과 없음. `incidents.md` 5-5절에 표와 수정 방향 3개. **본 실험 전 수정 필수, 다음 작업은 이것**
+- 방법 3 양성 대조는 통과: 조건 374개 중 `dependent` 15(그중 `jv_parse.c` 10), `independent` 321(`compile.c`, `lexer.c`, `linker.c` 등)
+- `smart/fc_m3_01`(jq, m3, 30분): 판별 2건, 27.6초·28.9초(12/4에는 약 2분). 위 결함 때문에 판정 자체는 근거로 쓰지 않음
+- MuJS: `afl` 4시간 × 3회 완료(경로 2,565~2,707, bitmap 6.47~6.59%, 1시간 값 2,119~2,276 / 6.47~6.54%). `hyllfuzz/pre01` 1시간: 호출 5건(`solved` 2, `unsolved` 2, `error` 1), `sync:agent` 2건 모두 `+cov`, 경로 2,045, bitmap 6.53%. jq(628건 중 `+cov` 8)와 성격이 반대
+- 노트북: 브랜치 `feat/fast-branch-check`(`b99bf5c`), WSL에 Tailscale 설치(맥에서 `ssh wonyo@...`로 원격 접속), `~/.curlrc`와 apt에 IPv4 강제 설정
+- 파일만 고쳤고 커밋·push는 하지 않음
 
 ### 2026-12-08 밤 · Claude Code (빠른 분기 확인 구현)
 - `incidents.md` 5-4절 1~3번 구현: `input_probe.Prober`가 시드와 후보의 기록에서 조건 줄 뒤 같은 함수 안의 줄 3개를 비교하고, 달라진 후보만 `get-branch`로 확정. 조건 줄에 도달하지 않은 후보는 `get-branch` 없이 "도달 못함"
