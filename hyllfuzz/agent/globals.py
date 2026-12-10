@@ -43,6 +43,14 @@ CONTEXT_LEVELS: list = [
     {"window": 20, "context": True, "tokens": 3000},
 ]
 MAX_ROADBLOCK_ATTEMPTS: int = 5
+# Immediate verdict (incidents.md 5-2, 6 item 7), only with method 2 on: run the
+# LLM's input at once on the AutoTrace build (input_probe.Prober). If it takes a
+# branch of the roadblock not yet covered, the attempt succeeded; otherwise it is
+# a counted failure and the LLM is called again in the same round, on the same
+# seed, one context level up, until the attempt cap. The input still goes to the
+# agent queue and the log's `result` is still AFL's import. M2_IMMEDIATE_VERDICT=0
+# in the environment brings back the wait for AFL's verdict.
+M2_IMMEDIATE_VERDICT: bool = os.environ.get("M2_IMMEDIATE_VERDICT", "1") != "0"
 
 # Method 3 (project_docs/design_input_independent.md): before the first LLM call
 # for a roadblock, run PROBE_MUTANTS random byte mutants of the seed (each with

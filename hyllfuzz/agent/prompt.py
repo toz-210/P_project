@@ -49,9 +49,10 @@ def prepare_prompt(sliced_code_path: str, seed_path: str) -> str:
     )
 
 
-def save_input_to_agent_queue(input_content: bytes, solving_target: str) -> None:
+def save_input_to_agent_queue(input_content: bytes, solving_target: str):
     """
-    Save the input to the agent queue.
+    Save the input to the agent queue. Returns the file's path (None if the
+    input could not be written).
     """
     input_name = "id:" + \
         ("%d" % globals.current_agent_input_id).rjust(
@@ -77,6 +78,7 @@ def save_input_to_agent_queue(input_content: bytes, solving_target: str) -> None
             f.write(input_content_str)
 
     globals.incre_current_agent_input_id()
+    return input_path
 
 
 def save_llm_io(messages: list, response_text, meta: dict) -> None:
@@ -238,15 +240,22 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             continue
         # the seed is saved as id:<seed_id>; AFL names its import sync:agent,src:<seed_id>
         seed_id = globals.current_agent_input_id
-        save_input_to_agent_queue(answer, solving_target)
+        input_path = save_input_to_agent_queue(answer, solving_target)
+        # method 2's immediate verdict: run the saved input now (None: not used)
+        flipped = attempt.verify(input_path) if attempt is not None and input_path else None
         if globals.llm_io_dir:
             # lets tools match the saved call with AFL's import (sync:agent,src:<id>)
             meta["agent_seed_id"] = seed_id
+            if flipped is not None:
+                meta["immediate_flipped"] = flipped
             save_llm_io(messages, result.text, meta)
         on_result = None
         if attempt is not None:
-            attempt.on_generated(seed_id)
-            on_result = (lambda res, sid=seed_id: attempt.on_result(sid, res))
+            if flipped is not None:
+                attempt.on_verified(seed_id, flipped)
+            else:
+                attempt.on_generated(seed_id)
+                on_result = (lambda res, sid=seed_id: attempt.on_result(sid, res))
         llm_log.add_pending(seed_id, record, meta["end_time"], on_result=on_result)
         res_list.append(True)
 

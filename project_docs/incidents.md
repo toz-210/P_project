@@ -386,7 +386,7 @@
 | 4 | 호출 즉시 기록하고 판정은 나중에 반영 | `hyllfuzz/agent/llm_log.py`, `prompt.py` | 발견 4 |
 | 5 | 방법 3: 양성 대조 시험, 미룬 조건의 재선택, 판별 시간 | `hyllfuzz/agent/input_probe.py` | 5절 |
 | 6 | ~~PR #24(방법 5를 실행 명령에 추가)의 병합 충돌 해결~~ **완료**: 2026-12-03에 충돌 없이 `main`에 병합됨(`f211356`). 노트북의 `4a91fb7`(PR #27)보다 뒤라 노트북에는 아직 없음. 다음 `git pull`로 받음 | `scripts/run_one.sh` | 정우 |
-| 7 | 방법 2: 실패 판정이 늦고, 실패한 roadblock이 점수 -1 때문에 다시 선택되지 않아 문맥 확장과 5회 상한이 실행되지 않음 | `hyllfuzz/agent/task.py`, `roadblock_state.py`, `prompt.py` | 5-2절 |
+| 7 | 방법 2: 실패 판정이 늦고, 실패한 roadblock이 점수 -1 때문에 다시 선택되지 않아 문맥 확장과 5회 상한이 실행되지 않음. → **구현(2026-12-10, 노트북 확인 전)**: 즉시 판정. 입력을 바로 실행해 안 뒤집히면 같은 회차·같은 시드로 레벨을 올려 다시 호출(`design_context_escalation.md` 3.9절) | `hyllfuzz/agent/task.py`, `roadblock_state.py`, `prompt.py` | 5-2절 |
 | 8 | 실행 확인 1회에 약 14초가 걸리는 원인을 나눠서 재고 줄임(`jq.autotrace` 실행, `autobug get-branch`). 방법 1·2·3의 문제에 공통 | `hyllfuzz/agent/input_probe.py`, `AutoBug/` | 5-3절 |
 
 1~4는 인터페이스나 실행 명령의 동작을 바꾸므로 `decisions.md`에 기록하고 상대 담당의 승인을 받습니다.

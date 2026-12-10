@@ -235,8 +235,10 @@ flowchart TD
 | 호출 결과 | 시도 수 | 레벨 | 그 밖에 |
 |---|---|---|---|
 | 형식 오류(답이 없음, 방법 5에서 프로그램 없음·전부 예외) | +1 | +1 | |
-| unsolved(600초 안에 AFL이 안 가져감) | +1 | +1 | 결과가 나올 때까지 그 roadblock은 안 고름 |
-| solved | 0으로 | 0으로 | |
+| 즉시 판정: 안 뒤집힘(2026-12-10부터 기본) | +1 | +1 | 같은 회차에서 같은 시드로 바로 다시 호출 |
+| 즉시 판정: 뒤집힘 | 0으로 | 0으로 | 회차 끝 |
+| unsolved(600초 안에 AFL이 안 가져감, `M2_IMMEDIATE_VERDICT=0`일 때) | +1 | +1 | 결과가 나올 때까지 그 roadblock은 안 고름 |
+| solved(`M2_IMMEDIATE_VERDICT=0`일 때) | 0으로 | 0으로 | |
 | 환경 오류(타임아웃, 한도 초과, 빈 응답, CLI 오류) | 그대로 | 그대로 | 60초 동안 새 호출 안 함 |
 | 시도 수가 5가 됨 | | | `skip` 한 줄 기록, 다시 안 고름 |
 
@@ -272,6 +274,7 @@ flowchart TD
 | `smart_methods` | `SMART_METHODS`에서 | 켜진 방법 목록 |
 | `CONTEXT_LEVELS` | 3/끔/300, 10/켬/1000, 20/켬/3000 | 방법 2 레벨별 앞뒤 줄 수/선언/토큰 |
 | `MAX_ROADBLOCK_ATTEMPTS` | 5 | 방법 2 상한 |
+| `M2_IMMEDIATE_VERDICT` | 켬 | 방법 2 즉시 판정(환경 변수 `M2_IMMEDIATE_VERDICT=0`으로 끔) |
 | `PROBE_RULE`, `PROBE_QUEUE_SEEDS` | `queue`, 8 | 방법 3 판별 규칙(`mutants`는 처음 규칙), 실행할 큐 시드 수 |
 | `PROBE_MUTANTS`, `PROBE_MAX_BYTES`, `PROBE_MIN_REACHED` | 8, 8, 2 | 방법 3 처음 규칙의 변형 수, 바꿀 바이트 최대, 판정에 필요한 최소 실행 수(두 규칙 공통) |
 | `PROBE_EXEC_TIMEOUT_SEC` | 10 | 후보 실행 1번의 시간 제한 |
@@ -295,6 +298,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 |---|---|
 | `test_llm_client.py` | `claude -p` 출력 해석, 모든 실패 종류, 기록 형식, solved/unsolved 판정 |
 | `test_roadblock_state.py` | 방법 2: 레벨, 실패 세기, skip, 재선택 금지, 쉬기, 꺼졌을 때 원본과 같음, 스레드 |
+| `test_immediate_verdict.py` | 방법 2 즉시 판정: 같은 회차의 재호출과 레벨, 뒤집힘 뒤 초기화, skip, 확인 실패 시 대기, 꺼졌을 때 |
 | `test_input_probe.py` | 방법 3: 판정 규칙, 실제 하위 프로세스 실행, 상대 경로, 루프 연동 |
 | `test_queue_rule.py` | 방법 3 규칙 `queue`: 실행 횟수와 줄 묶음, 큐 시드 고르기, 판정, `get-branch`를 부르지 않음 |
 | `test_fast_check.py` | 빠른 분기 확인: 기록에서 조건 뒤 줄 뽑기(호출된 함수 건너뛰기, 반복 줄, 반환·종료, 경로), `get-branch` 생략·확정·대체 경로, 부분집합은 "같음"이 아님(반복문), 기록 줄이기(목표 파일 줄만, 결과 같음), 방법 1·3에서 결과가 꺼졌을 때와 같음 |

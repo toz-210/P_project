@@ -294,6 +294,38 @@ class Cond_Solver:
         """
         return globals.select_seed_to_cond(cond_key, excluded_seeds, globals.SEED_SELECTION_ALGO.RANDOM)
 
+    def make_verifier(self, cond_key: str, seed_id):
+        """
+        Method 2's immediate verdict for one roadblock and seed: a function
+        that runs a saved input on the AutoTrace build (input_probe.Prober,
+        with the fast check) and returns whether it takes a branch of the
+        roadblock outside those covered now (as dict_stage.find_flip). The
+        seed is run once, on the first input. None when the verdict is off.
+        """
+        if not globals.M2_IMMEDIATE_VERDICT:
+            return None
+        seed_path = utils.retrive_seed(int(seed_id), globals.fuzzer_seed_queue)
+        with globals.cond_status_lock:
+            covered = {int(k) for k in globals.cond_status.get(cond_key, {}) if k.isdigit()}
+        prober = input_probe.Prober(self.analyzer, self.source_code_dir, self.subject,
+                                    self.args, cond_key)
+        ready = []
+
+        def verify(input_path: str) -> bool:
+            if not ready:
+                with open(seed_path, "rb") as f:
+                    seed = f.read()
+                # the seed reaches the condition and takes covered branches only
+                prober.set_seed(seed, seed_taken=frozenset(covered))
+                ready.append(True)
+            with open(input_path, "rb") as f:
+                data = f.read()
+            taken = prober.taken(data)
+            logging.info(f"Immediate verdict for {cond_key}: branches {sorted(taken or ())}, "
+                         f"covered {sorted(covered)} ({prober.last_how})")
+            return bool(taken and set(taken) - covered)
+        return verify
+
     def run_escalating(self):
         """
         Method 2 (project_docs/design_context_escalation.md). Same steps as
@@ -303,7 +335,11 @@ class Cond_Solver:
           - after an environment error the round ends (and calls pause);
           - a condition is not removed after failed answers: the attempt cap
             decides. It is still removed, as in the original, when no seed
-            could even be sliced (no LLM call happened).
+            could even be sliced (no LLM call happened);
+          - with the immediate verdict (globals.M2_IMMEDIATE_VERDICT), an input
+            that does not flip the roadblock is a counted failure and the LLM
+            is called again at once, on the same seed, one level up, until the
+            roadblock flips, is skipped (attempt cap) or the call fails.
         """
         if roadblock_state.in_cooldown():
             return
@@ -325,8 +361,16 @@ class Cond_Solver:
             if self.try_dictionary(cond, branch, seed_id):
                 globals.update_cond_interestingness(cond, -1)
                 return
-            attempt = roadblock_state.Attempt(cond)
-            if self.solve_cond(cond, branch, int(seed_id), attempt):
+            verifier = self.make_verifier(cond, seed_id)
+            for _ in range(globals.MAX_ROADBLOCK_ATTEMPTS):
+                attempt = roadblock_state.Attempt(cond, verifier=verifier)
+                generated = self.solve_cond(cond, branch, int(seed_id), attempt)
+                if attempt.outcome != "not_flipped" or roadblock_state.is_skipped(cond):
+                    break
+                # immediate verdict: not flipped; again on this seed, one level up
+            if attempt.outcome == "not_flipped":
+                return  # skipped after the cap (or the bound above was reached)
+            if generated:
                 globals.update_cond_interestingness(cond, -1)
                 return  # Only solve one condition at a time
             tries += 1
