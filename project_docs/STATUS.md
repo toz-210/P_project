@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-10, Claude (Cowork 채팅) — MuJS에서 방법 3의 기준 문제 발견(incidents 5-7절), 수정 전
+마지막 갱신: 2026-12-10, Claude Code — 방법 3 판별 규칙을 큐 시드 기준으로 바꿈(incidents 5-7절 1번), 노트북 확인 전
 
 ## 한 줄 요약
 
@@ -16,6 +16,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 ## 지금 하고 있는 일
 
+- **A: 방법 3 새 규칙 구현, 노트북 확인 대기**(`incidents.md` 5-7절 1번, 브랜치 `feat/fast-branch-check`). AFL 큐의 다른 시드 8개로 조건 줄의 실행 횟수와 바로 뒤 줄이 모두 같을 때만 무관. `probe_control.py --queue`로 jq·MuJS의 파일별 판정을 확인한 뒤, 통과하면 MuJS `smart` m3 1시간 재실행, 아니면 5-7절 5번(방법 3 빼고 본 실험)
 - **A: 본 실험 전 수정 검토 중**(`incidents.md` 6절). 승인 대기: 방법 3 대조 시험 명령, `run_one.sh` 중단 신호 처리, 로그 형식 변경안(정우 승인 필요, 정체 판정 시각 필드 포함), 방법 2의 즉시 판정과 재선택
 - **A: 예비 실행 진행**: 기준선 6시간(`hyllfuzz/pre02`, 12/5) 완료. 호출 628건, 입력 약 213만 / 출력 약 42만 토큰, 주간 한도의 약 10%로 추정(`incidents.md` 2-2절). `smart`는 방법별 1시간 실행으로 동작만 확인(5절, 5-2절, 5-3절)
 - **A: 빠른 분기 확인 수정 확인 완료, 병합 전**(`incidents.md` 5-6절, 브랜치 `feat/fast-branch-check`). 줄인 기록 3,181/3,181 일치, 빠른 확인 64/64 일치, 후보 1개 평균 2.13초(처음 12.4초). 다음은 이 브랜치로 `smart` m3·m1 짧은 실행과 PR
@@ -75,6 +76,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-10 오후 · Claude Code (방법 3 판별 규칙 변경)
+- 원영 결정으로 5-7절 1번 구현: 규칙 `queue`(기본). 큐 시드 8개를 실행해 조건 줄의 실행 횟수와 줄 묶음이 시드와 모두 같을 때만 `independent`, 닿지 않은 시드도 "다름". `get-branch` 없음. 처음 규칙은 `PROBE_RULE=mutants`로 남김. 기준선 경로(`run_input`, `Cond_Tracker`, `task.py`)는 그대로
+- `input_probe.condition_profiles`(기록 한 번 읽기로 여러 조건), `queue_seeds`, `judge_profiles`. 테스트 `test_queue_rule.py` 15개 추가, 전체 132개·`scripts/tests` 통과
+- `probe_control.py --queue`: 파일별 판정과 다름의 이유(횟수/줄/미도달), 처음 규칙과의 비교, 같은 시드 두 번 실행의 차이(`unstb`), `--cond`로 조건별 상세, `--skip-mutants`로 빠르게
+- `decisions.md` 1줄, `design_input_independent.md` 2절, `code_guide.md` 갱신. 다음: 노트북에서 jq·MuJS 확인
 
 ### 2026-12-10 오후 · Claude (Cowork 채팅, MuJS에서 방법 3의 문제)
 - `mujs/afl/04`~`05` 완료(경로 2,684·2,672, bitmap 6.63%). MuJS `afl` 단독 5회: 경로 2,565~2,707(평균 2,658), bitmap 6.47~6.63%

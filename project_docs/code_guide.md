@@ -226,7 +226,7 @@ flowchart TD
 |---|---|---|---|---|---|
 | 1 사전 단계 | slice의 상수를 시드에 넣은 후보를 직접 실행해 보고, 뚫리면 LLM을 안 부름 | roadblock당 첫 호출 전 한 번 | `dict_stage.py`, `task.try_dictionary` | `decision: "dict"` | `design_dictionary_stage.md` |
 | 2 문맥 확장 | 작은 slice로 시작해 실패할 때마다 키움, 5번 실패하면 skip | 매 호출 | `roadblock_state.py`, `task.run_escalating` | `context_level`, `decision: "skip"` | `design_context_escalation.md` |
-| 3 미루기 | 시드의 바이트를 바꿔 실행해도 분기가 안 바뀌면 입력과 무관으로 보고 뒤로 미룸 | roadblock당 첫 호출 전 한 번 | `input_probe.py`, `task.defer_if_input_independent` | `decision: "defer"` | `design_input_independent.md` |
+| 3 미루기 | AFL 큐의 다른 시드 8개를 실행해도 조건 줄의 실행 횟수와 바로 뒤 줄이 시드와 모두 같으면 입력과 무관으로 보고 뒤로 미룸(2026-12-10까지는 바이트 변형으로 분기가 바뀌는지 봄) | roadblock당 첫 호출 전 한 번 | `input_probe.py`, `task.defer_if_input_independent` | `decision: "defer"` | `design_input_independent.md` |
 | 4 뒤쪽 검사 | 조건 뒤 함수 끝까지의 코드를 보여 주고 뒤쪽 검사까지 만족하게 함 | 매 호출 | `lookahead.py`, `task.solve_cond` | (그대로) | `design_lookahead.md` |
 | 5 생성 프로그램 | 입력 대신 `generate(rng)` 프로그램을 받아 여러 입력을 만들고 하나를 고름 | 매 호출 | `generator.py`, `prompt.generate_input_to_cond` | (그대로) | `design_generator.md` |
 
@@ -272,7 +272,8 @@ flowchart TD
 | `smart_methods` | `SMART_METHODS`에서 | 켜진 방법 목록 |
 | `CONTEXT_LEVELS` | 3/끔/300, 10/켬/1000, 20/켬/3000 | 방법 2 레벨별 앞뒤 줄 수/선언/토큰 |
 | `MAX_ROADBLOCK_ATTEMPTS` | 5 | 방법 2 상한 |
-| `PROBE_MUTANTS`, `PROBE_MAX_BYTES`, `PROBE_MIN_REACHED` | 8, 8, 2 | 방법 3 변형 수, 바꿀 바이트 최대, 판정에 필요한 최소 도달 수 |
+| `PROBE_RULE`, `PROBE_QUEUE_SEEDS` | `queue`, 8 | 방법 3 판별 규칙(`mutants`는 처음 규칙), 실행할 큐 시드 수 |
+| `PROBE_MUTANTS`, `PROBE_MAX_BYTES`, `PROBE_MIN_REACHED` | 8, 8, 2 | 방법 3 처음 규칙의 변형 수, 바꿀 바이트 최대, 판정에 필요한 최소 실행 수(두 규칙 공통) |
 | `PROBE_EXEC_TIMEOUT_SEC` | 10 | 후보 실행 1번의 시간 제한 |
 | `DICT_MAX_CONSTANTS`, `DICT_MAX_CANDIDATES` | 16, 32 | 방법 1 상수·후보 수 |
 | `LOOKAHEAD_LINES` | 30, 60, 120 | 방법 4가 붙이는 최대 줄 수(방법 2 레벨별, 꺼져 있으면 60) |
@@ -295,6 +296,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `test_llm_client.py` | `claude -p` 출력 해석, 모든 실패 종류, 기록 형식, solved/unsolved 판정 |
 | `test_roadblock_state.py` | 방법 2: 레벨, 실패 세기, skip, 재선택 금지, 쉬기, 꺼졌을 때 원본과 같음, 스레드 |
 | `test_input_probe.py` | 방법 3: 판정 규칙, 실제 하위 프로세스 실행, 상대 경로, 루프 연동 |
+| `test_queue_rule.py` | 방법 3 규칙 `queue`: 실행 횟수와 줄 묶음, 큐 시드 고르기, 판정, `get-branch`를 부르지 않음 |
 | `test_fast_check.py` | 빠른 분기 확인: 기록에서 조건 뒤 줄 뽑기(호출된 함수 건너뛰기, 반복 줄, 반환·종료, 경로), `get-branch` 생략·확정·대체 경로, 부분집합은 "같음"이 아님(반복문), 기록 줄이기(목표 파일 줄만, 결과 같음), 방법 1·3에서 결과가 꺼졌을 때와 같음 |
 | `test_dict_stage.py` | 방법 1: 상수 뽑기, 후보, 뒤집힘 확인, 기록, 루프 연동, 측정 도구 |
 | `test_lookahead.py` | 방법 4: 함수 끝 찾기(문자열·주석 안 중괄호 무시), 프롬프트 반영 |

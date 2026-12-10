@@ -53,6 +53,18 @@ PROBE_MUTANTS: int = 8
 PROBE_MAX_BYTES: int = 8
 PROBE_MIN_REACHED: int = 2
 PROBE_EXEC_TIMEOUT_SEC: int = 10
+# Rule of the method 3 check (project_docs/incidents.md 5-7):
+#   "queue"   (default): run PROBE_QUEUE_SEEDS other seeds of AFL's queue (different
+#             contents) and defer only if every one runs the condition line as many
+#             times as the seed and with the same set of line signatures (the lines
+#             right after it, as in the fast check). No get-branch.
+#   "mutants" (the first rule, kept for comparison): random byte mutants of the seed
+#             must take the seed's branches. Wrong on roadblocks, which random
+#             mutations rarely flip by definition (5-7).
+# PROBE_RULE=mutants in the environment selects the first rule.
+PROBE_RULE: str = os.environ.get("PROBE_RULE", "queue")
+PROBE_QUEUE_SEEDS: int = 8
+PROBE_MAX_SEED_BYTES: int = 1 << 20     # larger queue entries are not used
 
 # Fast branch check (project_docs/incidents.md 5-4), used only where methods 1
 # and 3 run candidate inputs (input_probe.Prober): compare the lines that run

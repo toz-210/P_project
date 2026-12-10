@@ -3,10 +3,13 @@ Run candidate inputs on the AutoTrace build and read which branches of a
 condition they take, without AFL and without the LLM.
 
 Used by method 3 (project_docs/design_input_independent.md): before calling the
-LLM for a roadblock, run a few random byte mutants of the seed. If every mutant
-that reaches the condition takes exactly the branches the seed takes, the
-branch is judged input-independent and deferred (selected only when nothing
-else is left), never removed.
+LLM for a roadblock, run a few other seeds of AFL's queue (rule "queue",
+incidents.md 5-7). If every one runs the condition line as many times as the
+seed and with the same lines right after it, the condition does not depend on
+the input and is deferred (selected only when nothing else is left), never
+removed. The first rule (rule "mutants": random byte mutants of the seed must
+take the seed's branches) is kept for comparison; it cannot tell a roadblock,
+which random mutations rarely flip, from an input-independent condition.
 
 The program runs in the agent's working directory, as in
 utils.dump_execution_trace. `autobug get-branch` runs in a temporary directory
@@ -166,30 +169,59 @@ def successor_signatures(trace_path: str, cond_key: str, source_code_dir: str,
     CLL is written on entering a function and RET on leaving it. Threads are
     not told apart (the subjects are single-threaded).
     """
+    profiles = condition_profiles(trace_path, [cond_key], source_code_dir, n_lines)
+    if profiles is None:
+        return None
+    hits, sigs = profiles[cond_key]
+    return sigs if hits else None
+
+
+def condition_profiles(trace_path: str, cond_keys, source_code_dir: str,
+                       n_lines: Optional[int] = None) -> Optional[dict]:
+    """
+    One pass over the trace for several conditions (normalised keys):
+    {cond_key: (hits, signatures)}, where `hits` is how many times the
+    condition line ran (a line that writes several EXE in a row counts once)
+    and `signatures` is as in `successor_signatures` (empty if hits is 0).
+    None if the trace cannot be read.
+    """
     n_lines = globals.FAST_CHECK_LINES if n_lines is None else n_lines
-    path, _, line = cond_key.rpartition(":")
-    suffix = (":" + line + "\n").encode()
-    try:
-        rel = os.path.relpath(path, os.path.realpath(source_code_dir))
-    except ValueError:
-        rel = None
-    rel = "/" + rel if rel and not rel.startswith("..") else None
-    same_file = {}
+    keys = list(dict.fromkeys(cond_keys))
+    real_src = os.path.realpath(source_code_dir)
+    # line number -> [(key, path, "/relative/path" or None)]
+    by_line = {}
+    for key in keys:
+        path, _, line = key.rpartition(":")
+        try:
+            rel = os.path.relpath(path, real_src)
+        except ValueError:
+            rel = None
+        rel = "/" + rel if rel and not rel.startswith("..") else None
+        by_line.setdefault(line.encode(), []).append((key, path, rel))
+    single = None
+    if len(keys) == 1:
+        line = keys[0].rpartition(":")[2]
+        single = (":" + line + "\n").encode()
+    file_keys = {}     # (file bytes, line bytes) -> key or None
 
-    def is_target(loc: bytes) -> bool:
-        f = loc.rpartition(b":")[0]
-        hit = same_file.get(f)
-        if hit is None:
+    def target_of(loc: bytes) -> Optional[str]:
+        f, _, line = loc.rpartition(b":")
+        got = file_keys.get((f, line), 0)
+        if got == 0:
+            got = None
             name = f.decode(errors="replace")
-            hit = (name == path or (rel is not None and name.endswith(rel))
-                   or os.path.realpath(name) == path)
-            same_file[f] = hit
-        return hit
+            for key, path, rel in by_line.get(line, ()):
+                if (name == path or (rel is not None and name.endswith(rel))
+                        or os.path.realpath(name) == path):
+                    got = key
+                    break
+            file_keys[(f, line)] = got
+        return got
 
-    sigs = set()
-    open_sigs = []     # [depth, lines so far, last line] per condition hit still collecting
+    hits = {k: 0 for k in keys}
+    sigs = {k: set() for k in keys}
+    open_sigs = []     # [depth, lines so far, last line, key] per hit still collecting
     depth = 0
-    reached = False
     try:
         f = open(trace_path, "rb")
     except OSError:
@@ -205,7 +237,7 @@ def successor_signatures(trace_path: str, cond_key: str, source_code_dir: str,
                     still = []
                     for s in open_sigs:
                         if s[0] >= depth:
-                            sigs.add(tuple(s[1]) + (RETURNED,))
+                            sigs[s[3]].add(tuple(s[1]) + (RETURNED,))
                         else:
                             still.append(s)
                     open_sigs = still
@@ -213,11 +245,14 @@ def successor_signatures(trace_path: str, cond_key: str, source_code_dir: str,
                 continue
             if kind != b"E":
                 continue
-            hit = raw.endswith(suffix) or raw.endswith(suffix[:-1])
-            if not open_sigs and not hit:
+            if single is not None:
+                maybe = raw.endswith(single) or raw.endswith(single[:-1])
+            else:
+                maybe = raw.rstrip().rpartition(b":")[2] in by_line
+            if not open_sigs and not maybe:
                 continue                          # the common case: nothing to do
             loc = raw.split(b" ", 2)[-1].strip()
-            is_cond = hit and is_target(loc)
+            key = target_of(loc) if maybe else None
             if open_sigs:
                 still = []
                 for s in open_sigs:
@@ -225,18 +260,18 @@ def successor_signatures(trace_path: str, cond_key: str, source_code_dir: str,
                         s[1].append(loc.decode(errors="replace"))
                         s[2] = loc
                         if len(s[1]) >= n_lines:
-                            sigs.add(tuple(s[1]))
+                            sigs[s[3]].add(tuple(s[1]))
                             continue
                     still.append(s)
                 open_sigs = still
-            if is_cond:
-                reached = True
+            if key is not None:
                 # one hit per run of the line (a line can write several EXE)
-                if not any(s[0] == depth and not s[1] for s in open_sigs):
-                    open_sigs.append([depth, [], loc])
+                if not any(s[0] == depth and not s[1] and s[3] == key for s in open_sigs):
+                    hits[key] += 1
+                    open_sigs.append([depth, [], loc, key])
     for s in open_sigs:
-        sigs.add(tuple(s[1]) + (ENDED,))
-    return frozenset(sigs) if reached else None
+        sigs[s[3]].add(tuple(s[1]) + (ENDED,))
+    return {k: (hits[k], frozenset(sigs[k])) for k in keys}
 
 
 def trim_trace(trace_path: str, cond_key: str, out_path: str) -> Optional[int]:
@@ -412,11 +447,118 @@ def judge(cond_key: str, seed_taken: Optional[frozenset], mutant_taken: list) ->
     return True
 
 
+# ------------------------------------------- method 3, rule "queue" (5-7)
+
+def queue_seeds(queue_dir: str, n: int, rng: random.Random,
+                exclude: Optional[bytes] = None) -> list:
+    """
+    Up to `n` entries of an AFL queue directory (files named `id:...`) with
+    contents different from each other and from `exclude`, picked at random.
+    Returns [(path, data)]. Empty if the directory cannot be read.
+    """
+    try:
+        names = sorted(x for x in os.listdir(queue_dir) if x.startswith("id:"))
+    except OSError:
+        return []
+    rng.shuffle(names)
+    seen = {exclude} if exclude is not None else set()
+    out = []
+    for name in names:
+        if len(out) >= n:
+            break
+        path = os.path.join(queue_dir, name)
+        try:
+            if os.path.getsize(path) > globals.PROBE_MAX_SEED_BYTES:
+                continue
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            continue
+        if not data or data in seen:
+            continue
+        seen.add(data)
+        out.append((path, data))
+    return out
+
+
+def profile_input(subject: str, args: Optional[str], data: bytes, cond_keys,
+                  source_code_dir: str) -> Optional[dict]:
+    """
+    Run `data` on the AutoTrace build and return condition_profiles for
+    `cond_keys` (normalised), or None if no trace was written.
+    """
+    work = tempfile.mkdtemp(prefix="probe_")
+    try:
+        trace = _trace(subject, args, data, work)
+        if trace is None:
+            return None
+        return condition_profiles(trace, cond_keys, source_code_dir)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def judge_profiles(seed_profile: Optional[tuple], others: list) -> Optional[bool]:
+    """
+    Rule "queue". `seed_profile`: (hits, signatures) of the condition for the
+    seed; `others`: the same for other queue seeds (None if the run failed).
+    True (independent) only if at least PROBE_MIN_REACHED other seeds ran and
+    every one has the seed's hit count and signatures; False (dependent) as
+    soon as one differs, including one that does not reach the condition
+    (0 hits); None (undecided) if the seed does not reach it or too few ran.
+    """
+    if not seed_profile or not seed_profile[0]:
+        return None
+    ran = [p for p in others if p is not None]
+    if any(p != seed_profile for p in ran):
+        return False
+    if len(ran) < globals.PROBE_MIN_REACHED:
+        return None
+    return True
+
+
+def why_differs(seed_profile: tuple, other: tuple) -> str:
+    """
+    For logs and tools/probe_control.py: "unreached", "hits" or "lines".
+    """
+    if not other[0]:
+        return "unreached"
+    if other[0] != seed_profile[0]:
+        return "hits"
+    return "lines"
+
+
+def _check_queue(key: str, seed: bytes, source_code_dir: str, subject: str,
+                 args: Optional[str], queue_dir: Optional[str],
+                 rng: random.Random) -> tuple:
+    """
+    Rule "queue" for one condition. Returns (verdict, note for the log).
+    """
+    source_code_dir = os.path.abspath(source_code_dir)
+    seed_prof = (profile_input(subject, args, seed, [key], source_code_dir) or {}).get(key)
+    if not seed_prof or not seed_prof[0]:
+        return None, "the seed does not reach the condition line"
+    others = []
+    note = ""
+    for path, data in queue_seeds(queue_dir or "", globals.PROBE_QUEUE_SEEDS, rng, seed):
+        prof = (profile_input(subject, args, data, [key], source_code_dir) or {}).get(key)
+        others.append(prof)
+        if prof is not None and prof != seed_prof:
+            note = f"{os.path.basename(path)} differs ({why_differs(seed_prof, prof)})"
+            break  # input-dependent: no need to run the rest
+    ran = sum(p is not None for p in others)
+    return judge_profiles(seed_prof, others), \
+        f"{ran} queue seeds run, seed hits {seed_prof[0]}" + (f", {note}" if note else "")
+
+
 def check(cond_key: str, seed_path: str, analyzer: str, source_code_dir: str,
-          subject: str, args: Optional[str], rng: Optional[random.Random] = None) -> bool:
+          subject: str, args: Optional[str], rng: Optional[random.Random] = None,
+          queue_dir: Optional[str] = None) -> bool:
     """
     Method 3 check of one roadblock with one seed, done once per roadblock.
     Returns True if the roadblock was deferred now. Writes the defer record.
+    With PROBE_RULE "queue" the other inputs are seeds of `queue_dir`
+    (default: AFL's queue, globals.fuzzer_seed_queue); with "mutants" they are
+    random byte mutants of the seed.
     """
     with _lock:
         if cond_key in _verdicts:
@@ -428,23 +570,31 @@ def check(cond_key: str, seed_path: str, analyzer: str, source_code_dir: str,
     except OSError:
         seed = b""
     verdict = None
-    prober = Prober(analyzer, source_code_dir, subject, args, cond_key)
     start = time.time()
-    if seed:
-        seed_taken = prober.set_seed(seed)
-        if seed_taken:
-            mutants = []
-            for _ in range(globals.PROBE_MUTANTS):
-                t = prober.taken(mutate(seed, rng))
-                mutants.append(t)
-                if t and t != seed_taken:
-                    break  # input-dependent: no need to run the rest
-            verdict = judge(cond_key, seed_taken, mutants)
+    rule = "mutants" if globals.PROBE_RULE == "mutants" else "queue"
+    if rule == "queue":
+        note = "empty seed"
+        if seed:
+            verdict, note = _check_queue(norm_key(cond_key), seed, source_code_dir, subject,
+                                         args, queue_dir or globals.fuzzer_seed_queue, rng)
+    else:
+        prober = Prober(analyzer, source_code_dir, subject, args, cond_key)
+        if seed:
+            seed_taken = prober.set_seed(seed)
+            if seed_taken:
+                mutants = []
+                for _ in range(globals.PROBE_MUTANTS):
+                    t = prober.taken(mutate(seed, rng))
+                    mutants.append(t)
+                    if t and t != seed_taken:
+                        break  # input-dependent: no need to run the rest
+                verdict = judge(cond_key, seed_taken, mutants)
+        note = f"mutants: {prober.summary()}"
     with _lock:
         _verdicts[cond_key] = bool(verdict)
     logging.info(f"Input-independence check of {cond_key}: "
                  f"{ {True: 'independent', False: 'dependent', None: 'undecided'}[verdict] } "
-                 f"in {time.time() - start:.1f} s (mutants: {prober.summary()})")
+                 f"in {time.time() - start:.1f} s (rule {rule}: {note})")
     if verdict:
         llm_log.write_record(llm_log.make_record(
             llm_log.roadblock_from_cond_key(cond_key), "defer", "input_independent"))

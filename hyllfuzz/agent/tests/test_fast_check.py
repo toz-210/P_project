@@ -162,8 +162,9 @@ class Base(unittest.TestCase):
         llm_log.init(self.log_path, run_id="t", source_code_dir=self.src_dir)
         self.files_file = os.path.join(root, "files")
         self.saved = {n: getattr(globals, n)
-                      for n in ("FAST_BRANCH_CHECK", "PROBE_MUTANTS", "TRIM_TRACE")}
+                      for n in ("FAST_BRANCH_CHECK", "PROBE_MUTANTS", "TRIM_TRACE", "PROBE_RULE")}
         globals.FAST_BRANCH_CHECK = True
+        globals.PROBE_RULE = "mutants"   # these tests are about the mutant rule
         globals.TRIM_TRACE = True
         self.cwd = os.getcwd()
         self.run_dir = os.path.join(root, "run")
