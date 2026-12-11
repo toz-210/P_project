@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-10, Claude Code — 방법 2 즉시 판정 구현(incidents 6절 7번), 노트북 1시간 시험 전
+마지막 갱신: 2026-12-11, Claude Code — LLM 입력 결과 측정 도구(`llm_input_outcome.py`) 추가, 노트북 실행 전
 
 ## 한 줄 요약
 
@@ -16,6 +16,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 ## 지금 하고 있는 일
 
+- **A: LLM 입력 결과 측정 도구, 노트북 실행 대기**(`hyllfuzz/agent/tools/llm_input_outcome.py`, 브랜치 `feat/fast-branch-check`). agent 큐의 입력을 다시 실행해 정확한 성공 / 우연한 성공(`+cov`) / 실패와 정확한 성공 1건당 토큰을 셈. 먼저 `mujs/hyllfuzz/pre02`, `pre01`, `mujs/smart/m3_01`에 실행
 - **A: 방법 2 즉시 판정 구현, 노트북 시험 대기**(`design_context_escalation.md` 3.9절, 브랜치 `feat/fast-branch-check`). MuJS `smart --methods m2` 1시간으로 레벨별 해결률, `skip` 수, 호출당 입력 토큰을 기준선 1시간(`mujs/hyllfuzz/pre01`)과 비교
 - **A: 방법 3 새 규칙 구현, 노트북 확인 대기**(`incidents.md` 5-7절 1번, 브랜치 `feat/fast-branch-check`). AFL 큐의 다른 시드 8개로 조건 줄의 실행 횟수와 바로 뒤 줄이 모두 같을 때만 무관. `probe_control.py --queue`로 jq·MuJS의 파일별 판정을 확인한 뒤, 통과하면 MuJS `smart` m3 1시간 재실행, 아니면 5-7절 5번(방법 3 빼고 본 실험)
 - **A: 본 실험 전 수정 검토 중**(`incidents.md` 6절). 승인 대기: 방법 3 대조 시험 명령, `run_one.sh` 중단 신호 처리, 로그 형식 변경안(정우 승인 필요, 정체 판정 시각 필드 포함), 방법 2의 즉시 판정과 재선택
@@ -77,6 +78,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-11 · Claude Code (LLM 입력 결과 측정 도구)
+- 원영 요청으로 `tools/llm_input_outcome.py` 추가: agent 큐의 입력을 `Prober`의 정밀 경로(`get-branch`, 목표 파일로 줄인 기록)로 다시 실행해, 파일 이름에 적힌 조건에서 그때 덮이지 않았던 분기를 탔으면 정확한 성공, 아니고 AFL이 `+cov`로 반입했으면 우연한 성공, 둘 다 아니면 실패
+- 호출 수와 토큰은 `llm_calls.jsonl`의 `call` 줄만 셈. `llm_io`가 있으면 방법 1 입력을 빼고, 방법 2 즉시 판정과 다시 실행한 결과가 같은지도 출력. `--tsv`로 입력별 표
+- 퍼저 코드는 그대로. 테스트 `test_llm_input_outcome.py` 9개(전체 153개 통과). 공식 지표가 아니라 A의 진단 도구라서 결정 기록은 하지 않음
+- 다음: 노트북에서 MuJS 기준선과 `smart` 결과 폴더에 실행
 
 ### 2026-12-10 저녁 · Claude Code (방법 2 즉시 판정)
 - 원영 요청으로 6절 7번 구현: LLM 입력을 저장 직후 `Prober`로 실행해 덮이지 않은 분기를 탔는지 판정. 안 뒤집히면 같은 회차·같은 시드로 레벨 +1 재호출, 5회째 `skip`. 근거: MuJS 기준선의 입력 토큰이 전체의 85%, 프롬프트 코드 중앙값 274줄
