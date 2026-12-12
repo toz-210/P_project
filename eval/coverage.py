@@ -309,7 +309,7 @@ def measure(args, out, build, destination, meta, seeds, manifest):
                 final = index == len(seeds)
                 group_done = final or seeds[index][0] != elapsed
                 due = last_sample is None or elapsed - last_sample >= args.interval_sec
-                if not group_done or not (due or final):
+                if not group_done or not (final or (due and not args.final_only)):
                     continue
                 report = reports / f"sample-{index:06d}.json"
                 try:
@@ -352,6 +352,8 @@ def options(argv):
     parser.add_argument("--binary", help="instrumented binary (jq default: /subjects/bins/gcovr/jq)")
     parser.add_argument("--args", default=None, help="quoted target arguments; @@ is a queue input")
     parser.add_argument("--output-dir", type=Path, help="new analysis directory; default: <out>-coverage")
+    parser.add_argument("--final-only", action="store_true", help="Report only the final cumulative measurement")
+    parser.add_argument("--source-revision", help="Operator-reported source revision of the instrumented build")
     parser.add_argument("--interval-sec", default="0", help="minimum elapsed seconds between samples; always sample final")
     parser.add_argument("--timeout-sec", type=positive, default=10.0)
     parser.add_argument("--gcovr-timeout-sec", type=positive, default=120.0)
@@ -426,6 +428,8 @@ def main(argv=None):
         candidate.mkdir()  # Refuse even existing empty directories/symlinks.
         destination = candidate.resolve()
         manifest.update({"run_id": meta.get("run_id"), "out": str(out), "build": str(build),
+                         "final_only": args.final_only, "source_revision": args.source_revision,
+                         "timeout_sec": args.timeout_sec, "gcovr_timeout_sec": args.gcovr_timeout_sec,
                          "binary": args.binary, "binary_sha256": digest(Path(args.binary)),
                          "target_args": args.target_args, "interval_sec": str(args.interval_sec),
                          "gcovr": args.gcovr, "gcov": args.gcov,

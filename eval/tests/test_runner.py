@@ -189,6 +189,15 @@ AFL_FUZZ="$REPO_ROOT/afl-fuzz"
             self.assertEqual(json.loads((out / "run_meta.json").read_text())["methods"],
                              {"m1": False, "m2": False, "m3": False, "m4": False, "m5": True})
 
+    def test_four_hour_metadata_with_explicit_pacing(self):
+        self.enable_fake_m5()
+        result = self.run_cli("smart", "jq", 1, 14400, "--methods", "m5", MIN_CALL_INTERVAL_SEC="45")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status = self.status("smart")
+        self.assertEqual(status['reproducibility']['explicit_parameters']['MIN_CALL_INTERVAL_SEC'], '45')
+        self.assertIsNone(status['reproducibility']['effective_defaults'])
+        self.assertEqual(json.loads((self.out('smart') / 'run_meta.json').read_text())['duration_sec'], 14400)
+
     def test_m5_combined_forwarding_and_path_collision(self):
         self.enable_fake_m5()
         result = self.run_cli("smart", "jq", 1, 10, "--methods", "m1,m3,m5")

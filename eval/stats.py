@@ -18,12 +18,16 @@ if __package__ in (None, ''):
 
 from eval.log_reader import LogRead, number, read_log, timestamp
 from eval.metrics import PRICE_DATE, summarize
+from eval.pricing import policy_info
+from eval.imports import configuration, import_summary
 from eval.run_data import check_measurement_origin, read_object, synthetic_run, time_value
 
 FUZZERS = ('afl', 'hyllfuzz', 'smart')
 METHODS = ('m1', 'm2', 'm3', 'm4', 'm5')
 CONDITIONS = ('target', 'duration_sec', 'seed_dir', 'commit', 'machine', 'cores', 'base_fuzzer')
-METRICS = ('C1_usd', 'C2_uncached', 'C2_cache_write', 'C2_cache_read', 'C2_output',
+COSTS = ('C1_usd', 'normalized_C1_usd')
+METRICS = (*COSTS, 'agent_imports', 'imports_per_call', 'usd_per_import',
+           'solved_calls', 'unsolved_calls', 'error_calls', 'C2_uncached', 'C2_cache_write', 'C2_cache_read', 'C2_output',
            'total_tokens', 'C3_calls', 'C4_tokens_per_call', 'C5_usd_per_hour',
            'C6_usd_per_solved', 'P3_solved', 'P1_branches', 'call_error_rate', 'wait_fraction')
 MAX_PERMUTATIONS = 200000
@@ -82,7 +86,7 @@ def mann_whitney(first, second, higher_is_better=True, exact_limit=MAX_PERMUTATI
 
 def assess(smart, baseline, metric, compatible=True):
     result = {'status': 'undetermined', 'n_smart': len(smart), 'n_hyllfuzz': len(baseline),
-              'ratio': None, 'threshold': 0.70 if metric == 'C1_usd' else 0.95}
+              'ratio': None, 'threshold': 0.70 if metric in COSTS else 0.95}
     if not compatible:
         return dict(result, reason='Incompatible model or coverage measurement conditions.')
     if min(len(smart), len(baseline)) < 2:
@@ -92,7 +96,7 @@ def assess(smart, baseline, metric, compatible=True):
     if b <= 0:
         return dict(result, reason='Baseline mean is zero; a relative target is undefined.')
     ratio = s / b
-    met = ratio <= Decimal('0.70') if metric == 'C1_usd' else ratio >= Decimal('0.95')
+    met = ratio <= Decimal('0.70') if metric in COSTS else ratio >= Decimal('0.95')
     return dict(result, status='met' if met else 'not_met', ratio=float(ratio),
                 reason='Descriptive mean-ratio criterion; not an equivalence or noninferiority test.')
 
@@ -161,6 +165,8 @@ def b4_data(folder, run):
             and all(isinstance(s, dict) and s.get('accepted') is True for s in seeds), 'B4 seed diagnostics are incomplete')
     signature = {k: manifest.get(k) for k in ('binary_sha256', 'gcno_sha256', 'tool_versions', 'target_args', 'interval_sec')}
     require(all(value is not None for value in signature.values()), 'B4 measurement provenance missing')
+    signature.update({k: manifest.get(k) for k in ('source_revision', 'timeout_sec', 'gcovr_timeout_sec')})
+    signature['final_only'] = manifest.get('final_only', False)
     signature['branch_total'] = total
     return curve, covered, signature
 
@@ -181,7 +187,7 @@ def cumulative_cost(log, meta, duration):
     return points
 
 
-def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
+def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, final_study=False):
     run = {'path': str(path), 'meta': {}, 'group': 'invalid', 'conditions': None,
            'values': dict.fromkeys(METRICS), 'time_curve': [], 'cost_events': None,
            'coverage_signature': None, 'errors': [], 'cost_errors': [], 'coverage_errors': [], 'warnings': []}
@@ -189,6 +195,7 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
         meta = run['meta'] = obj(path / 'run_meta.json')
         for field in ('run_id', 'target', 'fuzzer', 'commit', 'seed_dir', 'machine', 'base_fuzzer'):
             require(isinstance(meta.get(field), str) and bool(meta[field]), f'Metadata missing {field}')
+        require(not meta['commit'].endswith('-dirty'), 'Producer recorded dirty tracked files')
         require(path.name.isdigit() and int(path.name) > 0, 'Preliminary/noncanonical run: metadata retained, excluded from official statistics')
         require(meta['fuzzer'] in FUZZERS and type(meta.get('rep')) is int and meta['rep'] > 0, 'Invalid fuzzer/rep')
         if path.parent.name in FUZZERS:
@@ -204,6 +211,14 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
         require(isinstance(methods, dict) and all(type(methods.get(m)) is bool for m in METHODS[:4]), 'Invalid methods metadata')
         require(type(methods.get('m5', False)) is bool and not set(methods) - set(METHODS), 'Unknown/invalid method keys')
         active = [m for m in METHODS if methods.get(m, False)]
+        run['configuration'] = configuration(meta)
+        if final_study:
+            require(meta['target'] in ('jq', 'mujs') and meta['duration_sec'] == 14400,
+                    'Outside final study target or planned duration')
+            require(meta['fuzzer'] != 'smart' or run['configuration']['m5_only'],
+                    'Outside final study: expected M5 alone')
+        if 'exit_code' in meta:
+            require(type(meta['exit_code']) is int and meta['exit_code'] == 0, 'Invalid or nonzero reported exit')
         require(meta['fuzzer'] == 'smart' or not active, 'Baseline run has Smart methods enabled')
         if meta['fuzzer'] != 'afl':
             require(isinstance(meta.get('model'), str) and bool(meta['model']), 'Missing LLM model')
@@ -222,18 +237,38 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
             run['warnings'].append('Explicit duration tolerance applied; actual duration remains in run.duration')
         synthetic = synthetic_run(path, meta)
         run['synthetic'] = synthetic
+        run['conditions']['synthetic'] = synthetic
         require(not synthetic or demo, 'Synthetic fixture excluded; use --demo for explicitly labeled analysis')
         if synthetic:
             run['warnings'].append('Synthetic data: demonstration only, not experimental evidence')
         status_path = path.parent / '.runner' / f'{path.name}.json'
         if status_path.exists():
             status = obj(status_path)
+            if 'command' in status:
+                command = status['command']
+                require(isinstance(command, list) and len(command) >= 6 and
+                        command[2:4] == [meta['fuzzer'], meta['target']] and
+                        command[5] == str(meta['duration_sec']), 'B5 launch command mismatch')
+                if len(command) > 6:
+                    require(len(command) == 8 and command[6] == '--methods' and isinstance(command[7], str)
+                            and sorted(command[7].split(',')) == active, 'B5 method arguments mismatch')
             provenance = status.get('reproducibility', {})
             require(isinstance(provenance, dict), 'Invalid B5 reproducibility metadata')
             params = provenance.get('explicit_parameters', {})
             require(isinstance(params, dict) and all(v is None or isinstance(v, str) for v in params.values()),
                     'Invalid B5 parameter metadata')
-            run['conditions']['runner_parameters'] = params
+            run['configuration'] = configuration(meta, provenance)
+            require(provenance.get('commit') in (None, meta['commit']), 'B5 commit mismatch')
+            dirty = provenance.get('tracked_worktree_dirty')
+            require(dirty is None or dirty is False, 'Dirty or invalid tracked producer tree')
+            source = provenance.get('source_sha256')
+            require(source is None or isinstance(source, dict), 'Invalid script digests')
+            if source:
+                require(all(isinstance(v, str) and v for v in source.values()), 'Invalid script digest')
+                run['conditions']['script_hashes'] = source
+            if not source or not provenance.get('commit') or provenance.get('tracked_worktree_dirty') is not False:
+                run['warnings'].append('Incomplete script or worktree provenance')
+            run['conditions']['runner_parameters'] = {k: v for k, v in params.items() if v is not None}
             require(status.get('status') == 'succeeded' and type(status.get('exit_code')) is int
                     and status['exit_code'] == 0 and type(status.get('launcher_exit_code')) is int
                     and status['launcher_exit_code'] == 0 and type(status.get('rep')) is int
@@ -247,19 +282,27 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
                 'Wait time exceeds 5%: invalid experiment under evaluation section 8')
         models = {r['model'] for r in log.records if r['decision'] == 'call'}
         require(len(models) <= 1 and (not models or models == {meta.get('model')}), 'Mixed/mismatched logged models: invalid experiment')
+        metrics = summarize(log, meta['run_id'], meta.get('model'), run['duration'])
+        inventory = run['imports'] = import_summary(path, metrics, log.state == 'ok')
+        if inventory['inventory_warning']:
+            run['warnings'].append(inventory['inventory_warning'])
+        run['values']['agent_imports'] = inventory['agent_imports']
         if meta['fuzzer'] == 'afl':
+            require(not inventory['agent_imports'], 'Unexpected agent imports in AFL run')
             require(log.state in ('missing', 'empty'), 'Unexpected LLM/agent data in AFL run')
-            run['values'].update(C1_usd=0.0, C2_uncached=0, C2_cache_write=0, C2_cache_read=0,
+            run['values'].update(C1_usd=0.0, normalized_C1_usd=0.0, C2_uncached=0, C2_cache_write=0, C2_cache_read=0,
                                  C2_output=0, total_tokens=0, C3_calls=0, C5_usd_per_hour=0.0, wait_fraction=0.0)
             run['cost_events'] = [[0.0, 0.0]]
         else:
-            metrics = summarize(log, meta['run_id'], meta['model'], run['duration'])
             if log.state != 'ok' or not metrics or metrics['cost_usd'] is None:
                 run['cost_errors'] += log.warnings + [metrics['cost_reason'] if metrics else 'B2 metrics unavailable']
             else:
                 require(metrics['wait_sec'] / run['duration'] <= .05, 'Wait time exceeds 5%: invalid experiment under evaluation section 8')
                 tokens = metrics['tokens']
-                run['values'].update(C1_usd=metrics['cost_usd'], C2_uncached=tokens['uncached'],
+                run['values'].update(C1_usd=metrics['cost_usd'], normalized_C1_usd=metrics['normalized_cost_usd'],
+                    imports_per_call=inventory['imports_per_call'], usd_per_import=inventory['usd_per_import'],
+                    solved_calls=metrics['results']['solved'], unsolved_calls=metrics['results']['unsolved'],
+                    error_calls=metrics['results']['error'], C2_uncached=tokens['uncached'],
                     C2_cache_write=tokens['cache_write'], C2_cache_read=tokens['cache_read'], C2_output=tokens['output'],
                     total_tokens=tokens['total'], C3_calls=metrics['calls'], C4_tokens_per_call=metrics['average_tokens_per_call'],
                     C5_usd_per_hour=metrics['cost_per_hour_usd'], C6_usd_per_solved=metrics['cost_per_solved_usd'],
@@ -272,6 +315,8 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
         try:
             folder = coverage_path or path.with_name(path.name + '-coverage')
             curve, final, signature = b4_data(folder, run)
+            if not signature['source_revision']:
+                run['warnings'].append('Source revision absent from B4 report. Verify the instrumented build externally.')
             run.update(time_curve=curve, coverage_signature=signature, coverage_path=str(folder))
             run['values']['P1_branches'] = final
         except (OSError, ValueError, KeyError, TypeError, InvalidOperation) as exc:
@@ -330,13 +375,33 @@ def discover(roots):
     return sorted(paths)
 
 
-def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None):
+def apply_review(runs, review):
+    """Only a supplied target-specific review can group listed clean commits."""
+    for target, entry in review.items():
+        require(isinstance(entry, dict) and isinstance(entry.get('approval'), str)
+                and entry['approval'].strip(), 'Commit review requires an approval reference')
+        commits = entry.get('commits')
+        require(isinstance(commits, list) and len(commits) >= 2
+                and all(isinstance(c, str) and len(c) == 40 and
+                        all(ch in '0123456789abcdef' for ch in c) for c in commits)
+                and len(commits) == len(set(commits)), 'List distinct full lowercase commit hashes')
+        for run in runs:
+            cond = run['conditions']
+            if cond and cond['target'] == target and cond['commit'] in commits:
+                cond['commit'] = 'reviewed:' + ','.join(sorted(commits))
+                run['warnings'].append('Explicit commit comparability review: ' + entry['approval'])
+
+
+def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, final_study=False,
+            reviewed_commits=None):
     associations = associations or {}
-    runs = [load_run(p, associations.get(p), demo, duration_tolerance_sec) for p in paths]
+    runs = [load_run(p, associations.get(p), demo, duration_tolerance_sec, final_study) for p in paths]
     warnings = ['Five repetitions have limited power; a nonsignificant p-value is not evidence of equivalence.',
-                'B4 v1 manifests do not record replay timeouts; their equality cannot be verified automatically.']
+                'Check source/build revision and legacy replay timeouts manually where absent. M5 and pacing effects cannot be separated.']
     if demo:
         warnings.append('SYNTHETIC / DEMONSTRATION ANALYSIS: not evidence from real jq experiments.')
+    if reviewed_commits:
+        apply_review(runs, reviewed_commits)
     grouped = defaultdict(list)
     identities = defaultdict(list)
     for run in runs:
@@ -403,13 +468,22 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None):
                 compatible = (a['fuzzer'] == 'afl' or b['fuzzer'] == 'afl' or a['model'] == b['model'])
                 if metric == 'P1_branches':
                     compatible = compatible and a['coverage_signature'] is not None and a['coverage_signature'] == b['coverage_signature']
-                if metric in ('C1_usd', 'total_tokens', 'P1_branches'):
+                if metric in (*COSTS, 'total_tokens', 'P1_branches'):
                     comparison['relative_means'][metric] = relative_summary(first, second, compatible)
-                comparison['metrics'][metric] = (mann_whitney(first, second, metric in ('P1_branches', 'P3_solved')) if compatible
+                comparison['metrics'][metric] = (mann_whitney(first, second, metric in ('P1_branches', 'P3_solved', 'agent_imports', 'imports_per_call', 'solved_calls')) if compatible
                     else {'n_first': len(first), 'n_second': len(second), 'p_two_sided': None, 'a12': None,
                           'reason': 'Incompatible model or B4 measurement conditions'})
-                if a['fuzzer'] == 'smart' and b['fuzzer'] == 'hyllfuzz' and metric in ('C1_usd', 'P1_branches'):
-                    comparison['goals'][metric] = assess(first, second, metric, compatible)
+                test = comparison['metrics'][metric]
+                p = test['p_two_sided']
+                test.update(significant_at_005=p < .05 if p is not None else None,
+                            incomplete_sample=min(len(first), len(second)) < 5)
+                if a['fuzzer'] == 'smart' and b['fuzzer'] == 'hyllfuzz' and metric in (*COSTS, 'P1_branches'):
+                    verdict = assess(first, second, metric, compatible)
+                    verdict['incomplete_sample'] = test['incomplete_sample']
+                    if metric == 'normalized_C1_usd':
+                        comparison['normalized_goal'] = verdict
+                    else:
+                        comparison['goals'][metric] = verdict
             comparisons.append(comparison)
         cohorts.append(cohort)
     for run in runs:
@@ -417,7 +491,10 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None):
         for field in ('errors', 'cost_errors', 'coverage_errors', 'warnings'):
             warnings.extend(f'{run["path"]} [{field}]: {message}' for message in run[field] if message)
     return {'data_kind': 'demonstration' if demo else 'experimental_archive_unverified', 'price_date': PRICE_DATE,
-            'policies': {'minimum_repetitions_for_comparison': 2, 'exact_permutation_limit': MAX_PERMUTATIONS,
+            'pricing': policy_info(), 'commit_review': reviewed_commits,
+            'duration_tolerance_sec': duration_tolerance_sec,
+            'policies': {'final_study_filter': final_study, 'planned_repetitions': 5,
+                         'alpha_two_sided': 0.05, 'minimum_repetitions_for_comparison': 2, 'exact_permutation_limit': MAX_PERMUTATIONS,
                          'time_mean': 'Right-continuous previous value; common observed interval; fixed membership; no extrapolation.',
                          'cost_curve': 'Estimated by call completion ts, not file order or actual billing time; terminal point uses final C1/P1.',
                          'interpretation': 'Independent unpaired runs; descriptive targets; no multiplicity adjustment; p>0.05 is not equivalence.'},
@@ -533,6 +610,10 @@ def main(argv=None):
     parser.add_argument('results', nargs='+', type=Path, help='Results roots or explicit run directories')
     parser.add_argument('--output-dir', required=True, type=Path)
     parser.add_argument('--coverage', action='append', default=[], metavar='RUN=REPORT_DIR')
+    parser.add_argument('--png', action='store_true', help='Optional presentation PNGs using Matplotlib')
+    parser.add_argument('--reviewed-commits', type=Path,
+                        help='Explicit per-target commit sets with an existing team approval reference')
+    parser.add_argument('--final-study', action='store_true', help='Select jq/MuJS 14400s baselines and M5-only Smart')
     parser.add_argument('--demo', action='store_true', help='Allow synthetic inputs; label all output as demonstration')
     parser.add_argument('--duration-tolerance-sec', type=float, help='Explicit nonnegative completion overhead tolerance; no official default')
     args = parser.parse_args(argv)
@@ -553,8 +634,19 @@ def main(argv=None):
         protected = roots + paths + list(associations.values()) + [p.with_name(p.name + '-coverage') for p in paths]
         require(not any(destination.is_relative_to(p) for p in protected), 'Output directory must be outside input roots and reports')
         require(args.duration_tolerance_sec is None or number(args.duration_tolerance_sec), "Invalid duration tolerance")
-        report = analyze(paths, associations, args.demo, args.duration_tolerance_sec)
+        review = obj(args.reviewed_commits) if args.reviewed_commits else None
+        report = analyze(paths, associations, args.demo, args.duration_tolerance_sec, args.final_study, review)
         write_outputs(report, destination)
+        if args.png:
+            try:
+                from eval.presentation import export
+                index = export(report, destination)
+                print(f"PNG export: {sum((destination / 'figures' / n).exists() for n in index)} files. Inspect figures/index.json for omissions.")
+            except Exception as exc:
+                message = f'Optional PNG export failed: {exc}'
+                print(message, file=sys.stderr)
+                with (destination / 'warnings.txt').open('a', encoding='utf-8') as stream:
+                    stream.write(message + '\n')
         valid = sum(r['values']['C1_usd'] is not None or r['values']['P1_branches'] is not None for r in report['runs'])
         print(f'Analyzed {len(paths)} runs; {valid} have a valid primary metric. Output: {destination}')
         print('Inspect warnings.txt and per-metric sample counts before interpreting comparisons.')

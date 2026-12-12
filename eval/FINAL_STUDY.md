@@ -1,0 +1,229 @@
+# Final study · offline handoff
+
+Run from the repository root on an analysis machine. Work on copies of completed
+archives, away from live experiments. These commands make no model calls and
+launch no fuzzers. Python 3.10+ is sufficient for the reports. The optional
+`--png` exporter uses Matplotlib (tested with 3.10.8). Without it, JSON, CSV
+and both SVG reports remain available. B4 requires the existing isolated Linux
+setup described in [COVERAGE_README.md](COVERAGE_README.md).
+
+## 1. Receive and audit
+
+Keep the original tar and record its checksum. Use a new destination for each
+trusted delivery. Confirm the actual root after unpacking. Never flatten runs
+or copy one repetition over another.
+
+```sh
+sha256sum results_1212.tar.gz
+python3 -m eval.unpack_results results_1212.tar.gz delivery-01 --snapshot-queue-times
+ROOT=delivery-01/results
+python3 -m eval.stats "$ROOT" --final-study --png --output-dir review-before-p1
+```
+
+The unpacker rejects links, path traversal, special files and duplicate files.
+It preserves regular-file mtimes including nanosecond PAX timestamps where
+available. The flag only creates missing TSVs in the new copy using the B5
+snapshot function. Keep the extraction log. Lost timestamp precision cannot
+be restored. If extraction fails, set aside the partial directory. For data
+already extracted, supply the existing root directly. Multiple disjoint delivery
+roots may be passed to B6. Repeated run identities in a cohort are excluded.
+Inspect `warnings.txt` before presenting a result.
+
+The final-study filter selects numbered jq and mujs repetitions, 14,400 s
+planned, AFL, HyLLfuzz and Smart with only M5 enabled. It works with baselines
+alone. Five independent runs per group are planned. Check which of 01 to 05
+are actually present. Named pilot folders stay outside the official statistics.
+The standard unfiltered CLI retains other experiments in separate groups.
+Never use `--demo` for final reporting.
+
+Verify target, seed source and contents, CPU, cores, machine, model, code
+revision, tracked changes, launch command and any recorded script digests.
+B5 captures explicit MIN_CALL_INTERVAL_SEC alongside existing allowlisted
+settings. A default of 30 s when M5 is enabled comes from the proposed producer
+configuration and may be overridden. The log cannot verify the effective
+interval. Pacing and M5 changed together and their effects cannot be isolated.
+
+B6 rejects early exits, failed/interrupted B5 records, exit 3 when recorded,
+dirty revisions and conflicting commit evidence. If a sidecar is absent, B6
+warns and uses completed metadata. Obtain independent exit evidence from A
+before publication. The current launcher can omit exit status in run_meta.
+Missing logs on AFL are expected. A missing LLM log on a model run cannot
+establish zero cost. An incomplete cost record need not invalidate independent
+P1 evidence.
+
+## 2. Check costs and imports
+
+```sh
+LOG="$ROOT/mujs/hyllfuzz/01/agent/llm_calls.jsonl"
+python3 -m eval.validate_log "$LOG"
+python3 -m eval.cost "$LOG" --json
+python3 -m eval.cost "$LOG" --exclude-first-sec 90
+```
+
+The optional cutoff uses recorded completion time and leaves full totals intact.
+The pricing settings live in `pricing.py`. Both schedules use the approved
+model ID, subtract both cache categories from total input once, and count
+errors and retries. No aliases are silently resolved.
+
+| USD per million tokens | Uncached | Write | Read | Output |
+|---|---:|---:|---:|---:|
+| Project C1, 2026-12-02 | 2.00 | 2.50 | 0.10 | 10.00 |
+| Normalized sensitivity | 2.00 | 2.00 | 0.10 | 10.00 |
+
+The [Anthropic pricing table](https://platform.claude.com/docs/en/about-claude/pricing)
+for Sonnet 5.5 lists USD 4.00 for one-hour writes and USD 2.50 for five-minute
+writes. The difference is USD 1.50 per million writes. The 17 fields do not
+split TTLs. Neither estimate establishes an invoice or subscription charge.
+Select the primary interpretation with A before inspecting experimental gains.
+On the official **synthetic** log, 4,100 write tokens explain the entire
+difference between USD 0.027426 and USD 0.025376. Total C2 stays 24,566.
+
+Direct imports count regular AFL master queue entries matching
+`id:...,sync:agent,src:...`, including entries without +cov. Descendants,
+other sync sources and paths_total are excluded. Missing, empty or inconsistent
+inventories yield N/A. The run-level ratio may exceed one. It cannot identify
+which call generated an import. Results count one recorded call once. P3
+counts unique roadblocks with any logged solved decision. P4 and P5 definitions
+are unchanged. Exact and incidental success require agreed call-to-input links,
+target and edge evidence, and a rule for mixed outcomes from a single call.
+Do not infer them from result, new_edges, input count or the offline replay study.
+
+## 3. Prioritize final P1
+
+Ask A for the exact instrumented executable, notes, matching source/build
+tree, source revision, GCC/gcov versions and approved gcovr version for each
+target. Confirm those against the experimental binary's source revision.
+The producer Git commit alone cannot prove target source identity. Use the
+same build and toolchain across all three groups for a target. B4 records
+the binary and .gcno hashes, tool versions, arguments, timeouts and supplied
+revision. The revision is operator-reported. The engine does not attest it.
+
+Set the capitalized path variables below to the supplied locations. Run once
+per completed directory. B4 defaults to `@@` for MuJS and `. @@` for jq.
+Optional JSON profiles with target, binary and args are supported through
+`--target-config`. No target rebuild or changes to the original run are needed.
+
+```sh
+python3 -m eval.coverage "$ROOT/mujs/afl/01" "$MUJS_GCOV_BUILD" --binary "$MUJS_GCOV_BIN" --source-revision "$MUJS_REV" --final-only
+python3 -m eval.coverage "$ROOT/jq/afl/01" "$JQ_GCOV_BUILD" --binary "$JQ_GCOV_BIN" --source-revision "$JQ_REV" --final-only
+```
+
+B4 replays the entire queue even in final-only mode. The default sibling
+`01-coverage/` is discovered by B3 and B6. Check `measurement.json` status,
+all seed diagnostics, final CSV, branch numerator and denominator. A missing
+build, rejected timestamps, timeout or failed measurement leaves P1 unavailable.
+A recorded zero numerator with a positive consistent denominator is valid.
+Do not round timestamps into the run interval to force a pass. AFL bitmap,
+paths and edges cannot replace P1.
+
+If time permits, collect the time series in a separate destination. Use the
+same measurement settings for all groups in the comparison. Repeat the
+association flag for every nondefault report. A single final checkpoint
+cannot establish a curve.
+
+```sh
+RUN="$ROOT/mujs/afl/01"
+python3 -m eval.coverage "$RUN" "$MUJS_GCOV_BUILD" --binary "$MUJS_GCOV_BIN" --source-revision "$MUJS_REV" --interval-sec 600 --output-dir series/mujs/afl/01
+python3 -m eval.stats "$ROOT" --final-study --coverage "$RUN=series/mujs/afl/01" --output-dir series-check
+```
+
+## 4. Statistics and presentation
+
+```sh
+python3 -m eval.stats "$ROOT" --final-study --png --output-dir final-review
+python3 dashboard/server.py --results-root "$ROOT"
+```
+
+Use a new output directory outside result roots. The dashboard defaults to
+http://127.0.0.1:3000 and uses strict matching. Its M5 filter selects only M5
+runs while retaining comparison baselines. B6 is the source for reviewed
+comparisons. A default B6 cohort separates target, exact actual duration,
+planned duration, machine, seed source, commit, base, cores, script hashes and
+explicit parameters. Methods and models stay separate. Incompatible P1
+signatures or branch totals suppress P1 comparisons.
+
+Only after an explicit protocol review, `--duration-tolerance-sec N` permits
+up to N seconds of additional completion time and records the tolerance.
+Early exits remain invalid. Only after team review of actual diffs and producer
+conditions, `--reviewed-commits FILE` accepts a JSON object keyed by target.
+Each entry needs a `commits` array of distinct full lowercase hashes and an
+`approval` string referencing the decision. B6 retains the original metadata
+and the supplied review. It cannot authenticate approval. No review is bundled
+or applied by default. All other matching conditions still apply.
+
+Read `statistics.json` for per-run evidence, sample sizes, means, medians,
+sample variance, SD, tests, effect sizes and ratios. `summary.csv` contains
+the long-form measurements and descriptive statistics. In each Smart vs
+HyLLfuzz comparison inspect `relative_means`, `goals` and `normalized_goal`.
+For either cost, reduction is 100 × (1 − mean Smart / mean HyLLfuzz).
+Retention is 100 × mean Smart P1 / mean HyLLfuzz P1. Thresholds are 30%
+and 95% respectively. A zero reference mean gives N/A. With fewer than two
+valid independent runs per group, no comparison is made. Two to four runs
+give preliminary estimates only. Inspect `incomplete_sample` with every status.
+
+Two-sided Mann–Whitney uses alpha 0.05, exact label permutations for small
+samples and tie-aware ranks. A12 is P(first > second) + 0.5 P(tie).
+Below 0.5 favors Smart for cost and above 0.5 favors Smart for P1 when Smart
+is first. These directions do not establish causal effects. Descriptive goals
+are independent of significance. No multiple-testing correction is applied.
+A nonsignificant difference cannot demonstrate equality.
+
+`time_coverage.svg` and `cost_coverage.svg` remain available. Curves use
+recorded call ends for estimated cost timing. The time mean uses the previous
+observation over common support. PNG files in `figures/` are keyed by cohort
+and figure number. See `index.json` for omissions and failures.
+
+| Numbers | Content |
+|---|---|
+| 01–03 | Project cost, both cost schedules, disjoint token categories |
+| 04–06 | Estimated cumulative cost, cumulative P1, P1 vs project cost |
+| 07–08 | Savings and retention with goal lines |
+| 09–10 | Calls vs imports, mean per-run imports per call |
+| 11 | Reserved until exact and incidental outcomes can be validated |
+| 12 | Repetition-level cost and branch counts |
+
+For a smoke check only, use the synthetic example below. It has no B4 data
+or baseline and cannot support comparison figures.
+
+```sh
+python3 -m eval.stats eval/fixtures/results --demo --png --output-dir fixture-review
+```
+
+## Release review · 2026-12-12
+
+Remote main remained at `6160b75`. The M5 pacing change `64f66f3` and A's
+handoff at `85dd728` belong to open #39. Main's older status and incident
+notes do not include that handoff. No shared pricing or log format changes
+were merged. A's 60-prompt offline comparison is separate from this study.
+
+| Open draft | Head | Base |
+|---|---|---|
+| #18 | 76d9a74 | main |
+| #20 | 050929f | main |
+| #21 | 9d96e30 | main |
+| #28 | 791c3f7 | feat/eval-dashboard |
+
+GitHub reported all four mergeable into their own bases. #28 split from #18
+at `cc7df86`, before three later #18 commits. The local integration snapshot
+`f6c516d` and reliability work `a24390b` are outside those PRs. The snapshot
+copied B files, so its history does not include the original PR commits.
+Local merge-tree checks with that snapshot plus reliability work show
+add/add conflicts with all four drafts. Do not merge both delivery paths.
+
+Prefer a single reviewed integration PR against main after explicit approval,
+keeping existing drafts as references. Alternatively land #18, #20 and #21,
+then update #28 to main and port the remaining integration changes separately.
+Recheck A's producer version and repeat tests before release.
+
+Baseline tests passed 158 evaluation and 5 HTTP checks. Final checks passed
+175 evaluation and 5 HTTP tests with no skips. Chromium exercised three pages
+at four widths, including M5 filtering and both prices. A new PNG test initially
+selected the AFL comparison by position. It now selects the actual primary
+comparison. A separate synthetic CLI smoke check read 15 temporary runs and
+produced 11 PNGs, CSV, JSON, SVG and the reason for omitting figure 11.
+
+Real GCC/gcov/gcovr tests used a disposable small C program. The two target
+argument checks and the four-hour launcher check used mocks. No team archive,
+production instrumented build, linked outcome evidence or billing records
+were available. No experiments, paid calls, remote writes or PR changes
+were performed.

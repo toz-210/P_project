@@ -200,3 +200,5 @@ python3 -m eval.cost eval/fixtures/results/jq/smart/01/agent/llm_calls.jsonl --e
 Read `metrics` for official totals, `auxiliary_exclusion.metrics` for the inclusive
 call-end cutoff and `method_analysis.usage.runs` for the full-run diagnostic
 breakdown. Keep the source directory with each result because run IDs can recur.
+
+See [Final study](FINAL_STUDY.md) for archive handling, M5 import accounting, cost policies, P1 replay, B6 and presentation exports.

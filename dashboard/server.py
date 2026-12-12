@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eval.run_data import read_run
+from eval.stats import analyze
 
 STATIC = Path(__file__).resolve().parent / 'static'
 ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
@@ -19,6 +20,15 @@ ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascri
 def discover_runs(root):
     return sorted(path for path in root.glob('*/*/*') if path.is_dir() and path.name.isdigit()
                   and path.parent.name in ('afl', 'hyllfuzz', 'smart'))
+
+
+def comparisons(runs, reports):
+    # B6 keeps synthetic and real cohorts separate even when both are visible.
+    associations = {root: reports[str(root)].parent for root in runs if str(root) in reports}
+    report = analyze(runs, associations, demo=True)
+    return {'cohorts': [run.get('cohort') for run in report['runs']],
+            'pairs': [{'cohort': p['cohort'], 'first': p['first'], 'second': p['second'],
+                       'relative': p['relative_means']} for p in report['comparisons'] if p['goals']]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -37,6 +47,9 @@ class Handler(BaseHTTPRequestHandler):
                 snapshot['label'] = snapshot['meta'].get('run_id') or root.name
                 snapshots.append(snapshot)
             body = json.dumps({'runs': snapshots}, allow_nan=False).encode()
+            mime = 'application/json'
+        elif route == '/api/comparisons':
+            body = json.dumps(comparisons(self.runs, self.reports), allow_nan=False).encode()
             mime = 'application/json'
         elif route in ASSETS:
             filename, mime = ASSETS[route]

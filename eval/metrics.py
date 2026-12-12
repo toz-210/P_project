@@ -1,14 +1,7 @@
 """Shared B3 aggregation using evaluation_metrics.md, suitable for B1/B2 reuse."""
 from collections import Counter, defaultdict
-from decimal import Decimal
+from .pricing import MODEL, PRICE_DATE, PRICES, estimate
 from .log_reader import number
-
-PRICE_DATE = '2026-12-02'
-MODEL = 'claude-sonnet-5-5'
-# USD per million tokens, fixed by the repository evaluation contract.
-PRICES = {'uncached': Decimal('2.00'), 'cache_write': Decimal('2.50'),
-          'cache_read': Decimal('0.10'), 'output': Decimal('10.00')}
-
 
 def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None):
     records = log.records
@@ -34,7 +27,7 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
         cost_reason = 'Mixed or mismatched models; this run is invalid for cost comparison.'
     elif calls and models != {MODEL}:
         cost_reason = 'No configured price for this model.'
-    cost = None if cost_reason else float(sum(PRICES[k] * tokens[k] for k in PRICES) / Decimal(1000000))
+    cost = None if cost_reason else estimate(tokens, 'project_5m')
     results = Counter(r['result'] for r in calls)
     decisions = Counter(r['decision'] for r in records)
     solved = {(r['run_id'], r['roadblock']) for r in records if r['result'] == 'solved'}
@@ -61,6 +54,7 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
             'skip': decisions['skip'], 'defer': decisions['defer'],
             'dictionary': {'attempts': decisions['dict'], 'solved': sum(r['decision'] == 'dict' and r['result'] == 'solved' for r in records)},
             'solved_roadblocks': len(solved), 'cost_usd': cost, 'cost_reason': cost_reason,
+            'normalized_cost_usd': None if cost_reason else estimate(tokens, 'normalized'),
             'price_date': PRICE_DATE, 'tokens_per_solved': tokens['total'] / len(solved) if solved else None,
             'average_tokens_per_call': tokens['total'] / len(calls) if calls else None,
             'cost_per_solved_usd': cost / len(solved) if cost is not None and solved else None,

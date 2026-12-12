@@ -970,3 +970,12 @@ tr:last-child td {
     scroll-behavior:auto!important
   }
 }
+
+.run-picker label.m5-filter {
+  display:flex;
+  gap:6px;
+  align-items:center;
+  margin:7px 0 0;
+  cursor:pointer;
+}
+.m5-filter input {accent-color:var(--mint)}

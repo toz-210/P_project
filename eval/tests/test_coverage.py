@@ -172,10 +172,10 @@ class FixtureBase(unittest.TestCase):
             (self.queue / name).write_text(text)
         (self.out / 'queue_times.tsv').write_text('name\tmtime\n' + ''.join(f'{n}\t{t}\n' for n, _, t in rows))
 
-    def call(self, *extra, **env):
+    def call(self, *extra, use_defaults=False, **env):
         return subprocess.run([sys.executable, str(SCRIPT), str(self.out), str(self.build),
             '--binary', str(self.target), '--gcovr', str(self.gcovr), '--gcov', str(self.gcov),
-            '--args', '@@', '--output-dir', str(self.destination), *extra],
+            *([] if use_defaults else ['--args', '@@']), '--output-dir', str(self.destination), *extra],
             capture_output=True, text=True, env=dict(self.env, **env), timeout=30)
 
     def manifest(self):
@@ -297,6 +297,25 @@ class ReplayTest(FixtureBase):
         for name, expected in before.items():
             path = Path(name)
             self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), expected)
+
+    def test_mock_target_defaults_are_distinct(self):
+        for name, expected in [('mujs', ['@@']), ('jq', ['.', '@@'])]:
+            self.meta['target'] = name
+            self.write_meta()
+            self.destination = self.root / name
+            result = self.call('--final-only', use_defaults=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.manifest()['target_args'], expected)
+
+    def test_final_only_still_replays_every_seed(self):
+        result = self.call('--final-only', '--source-revision', 'test-revision')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with (self.destination / 'coverage.csv').open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['seeds_processed'], '3')
+        self.assertEqual(rows[0]['is_final'], 'true')
+        self.assertEqual(self.manifest()['source_revision'], 'test-revision')
 
     def test_interval_always_includes_last_seed(self):
         self.set_seeds([(str(i), str(i), str(1796180400 + i)) for i in range(1, 5)])

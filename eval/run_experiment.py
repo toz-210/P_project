@@ -242,7 +242,7 @@ def save_status(path, record):
 
 def reproducibility(target=None):
     """Record only allowlisted overrides; absence is not a known effective default."""
-    keys = ('PROBE_RULE', 'PROBE_QUEUE_SEEDS', 'M2_IMMEDIATE_VERDICT', 'TRIM_TRACE')
+    keys = ('PROBE_RULE', 'PROBE_QUEUE_SEEDS', 'M2_IMMEDIATE_VERDICT', 'TRIM_TRACE', 'MIN_CALL_INTERVAL_SEC')
     def git(*args):
         result = subprocess.run(['git', *args], cwd=REPO, capture_output=True, text=True)
         return result.stdout.strip() if result.returncode == 0 else None

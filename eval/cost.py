@@ -11,6 +11,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval.log_reader import read_log
+from eval.pricing import policy_info
+from eval.imports import configuration, import_summary
 from eval.method_analysis import analyze_methods
 from eval.metrics import MODEL, PRICE_DATE, PRICES, summarize
 from eval.run_data import execution_status, read_object, time_value
@@ -69,9 +71,14 @@ def analyze(log_path, meta_path=None, exclude_first_sec=None):
         auxiliary = summarize(filtered, meta.get('run_id'), meta.get('model'))
         if auxiliary and (not metrics or metrics['cost_usd'] is None):
             auxiliary['cost_usd'] = None
+            auxiliary['normalized_cost_usd'] = None
             auxiliary['cost_per_solved_usd'] = None
             auxiliary['cost_reason'] = 'Full-log validation/pricing unavailable; filtering cannot repair it.'
-    return {'auxiliary_exclusion': {'threshold_sec': exclude_first_sec, 'basis': 'elapsed_sec at call end >= threshold; not call start', 'metrics': auxiliary},
+    root = path.parent.parent if path.parent.name == 'agent' else None
+    inventory = import_summary(root, metrics, log.state == 'ok' and not errors and
+                               all(not meta.get('run_id') or r['run_id'] == meta['run_id'] for r in log.records))
+    return {'pricing': policy_info(), 'imports': inventory, 'configuration': configuration(meta),
+            'auxiliary_exclusion': {'threshold_sec': exclude_first_sec, 'basis': 'elapsed_sec at call end >= threshold; not call start', 'metrics': auxiliary},
             'method_analysis': analyze_methods(log, duration, bool(metrics and metrics['cost_usd'] is not None)), 'metrics': metrics, 'duration_sec': duration, 'diagnostics': diagnostics,
             'notes': notes, 'valid': log.state == 'ok' and not errors
             and metrics is not None and metrics['cost_usd'] is not None}
@@ -91,7 +98,15 @@ def print_report(report):
     print('Status: ' + ('VALID' if report['valid'] else 'INVALID (not a complete cost result)'))
     print(f'Price basis: {MODEL}; {PRICE_DATE}; USD per million tokens')
     print('Rates: ' + ', '.join(f'{key}={value}' for key, value in PRICES.items()))
+    print('Policies: project_5m and normalized (only cache writes change from $2.50 to $2.00 per million).')
+    inventory = report['imports']
     fields = [
+        ('Normalized C1 (USD)', m.get('normalized_cost_usd'), True),
+        ('Direct sync:agent imports', inventory['agent_imports'], False),
+        ('Imports per call (not success rate)', inventory['imports_per_call'], False),
+        ('Project C1 per import (USD)', inventory['usd_per_import'], True),
+        ('Exact successes', inventory['exact_successes'], False),
+        ('Incidental successes', inventory['incidental_successes'], False),
         ('Log records (readable)', m.get('records'), False),
         ('C3 LLM calls', m.get('calls'), False),
         ('Solved calls', results.get('solved'), False),

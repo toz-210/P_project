@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from .log_reader import number, read_log, timestamp, unique_object
 from .metrics import summarize
+from .imports import configuration, import_summary
 
 
 def read_text(path, warnings, optional=False):
@@ -57,6 +58,9 @@ def execution_status(root, meta, warnings):
     """Read B5 diagnostics without requiring B5 code or rewriting producer data."""
     start, end = time_value(meta.get('start_ts')), time_value(meta.get('end_ts'))
     completed = start is not None and end is not None and end > start
+    if 'exit_code' in meta and (type(meta['exit_code']) is not int or meta['exit_code'] != 0):
+        warnings.append('Invalid or nonzero exit code in run metadata')
+        return 'failed', 'check exit'
     planned = meta.get('duration_sec')
     early = completed and number(planned) and end - start < planned
     state = 'incomplete' if early else ('completed' if completed else 'snapshot')
@@ -233,7 +237,10 @@ def read_run(directory, gcov_report=None):
     sidecar = root.parent / '.runner' / (root.name + '.json')
     runner = read_object(sidecar, warnings) if sidecar.exists() else {}
     preliminary = not root.name.isdigit() or int(root.name) == 0
-    return {'synthetic': synthetic_run(root, meta), 'preliminary': preliminary, 'reproducibility': runner.get('reproducibility'), 'meta': meta, 'state': state, 'runner_status': runner_status, 'duration_sec': duration,
+    inventory = import_summary(root, metrics, log.state == 'ok' and not invalid_identity and
+                               all(not meta.get('run_id') or r['run_id'] == meta['run_id'] for r in log.records))
+    return {'imports': inventory, 'configuration': configuration(meta, runner.get('reproducibility')),
+            'synthetic': synthetic_run(root, meta), 'preliminary': preliminary, 'reproducibility': runner.get('reproducibility'), 'meta': meta, 'state': state, 'runner_status': runner_status, 'duration_sec': duration,
             'stats': stats, 'bitmap_percent': bitmap if bitmap is not None else (plot[-1]['bitmap_percent'] if plot else None),
             'plot': plot, 'queue': queue, 'log_state': log.state, 'metrics': metrics,
             'p1': p1, 'method_analysis': methods_analysis, 'warnings': warnings}
