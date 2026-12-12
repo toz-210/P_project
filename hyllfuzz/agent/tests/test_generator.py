@@ -127,9 +127,12 @@ class SolverTest(unittest.TestCase):
             f.write(b"abc")
         names = ("generator_mode", "lookahead", "context_escalation", "dictionary_stage",
                  "input_independence_check", "agent_seed_queue", "current_agent_input_id",
-                 "agent_mode", "llm_io_dir", "agent_solver_stats", "agent_output_dir", "cond_status")
+                 "agent_mode", "llm_io_dir", "agent_solver_stats", "agent_output_dir", "cond_status",
+                 "GEN_QUEUE_ALL")
         self.saved = {n: getattr(globals, n) for n in names}
         globals.generator_mode = True
+        globals.GEN_QUEUE_ALL = False   # the first version; QueueAllTest covers queue all
+        globals.reset_seed_groups()
         for n in ("lookahead", "context_escalation", "dictionary_stage", "input_independence_check"):
             setattr(globals, n, False)
         globals.agent_seed_queue = self.queue
@@ -150,6 +153,7 @@ class SolverTest(unittest.TestCase):
         for n, v in self.saved.items():
             setattr(globals, n, v)
         roadblock_state.reset()
+        globals.reset_seed_groups()
         self.tmp.cleanup()
 
     def solve(self, text, attempt=None):
@@ -208,6 +212,131 @@ class SolverTest(unittest.TestCase):
         self.assertIn("my_answer", self.prompts[0])
         self.assertNotIn("generate(rng)", self.prompts[0])
         self.assertEqual(self.queued(), b"MAGIC")
+
+
+
+class QueueAllTest(SolverTest):
+    """Method 5 as used now: every generated input is queued (GEN_QUEUE_ALL)."""
+
+    def setUp(self):
+        super().setUp()
+        globals.GEN_QUEUE_ALL = True
+
+    def seeds(self):
+        names = sorted(os.listdir(self.queue))
+        data = []
+        for n in names:
+            with open(os.path.join(self.queue, n), "rb") as f:
+                data.append(f.read())
+        return names, data
+
+    def records(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return [json.loads(l) for l in f]
+
+    def test_every_distinct_input_is_queued_for_the_same_roadblock(self):
+        self.assertTrue(self.solve(response(PROGRAM)))
+        names, data = self.seeds()
+        expected = generator.run_program(PROGRAM)
+        self.assertEqual(data, expected)
+        self.assertGreater(len(names), 3)
+        self.assertEqual(len(set(data)), len(data))
+        target = names[0].split(",", 1)[1]
+        self.assertTrue(all(n.split(",", 1)[1] == target for n in names))
+        self.assertEqual(names[0].split(",")[0], "id:000000")
+        self.assertEqual(globals.current_agent_input_id, len(names))
+
+    def test_no_autotrace_run_picks_among_the_inputs(self):
+        with mock.patch.object(generator.Answerer, "takes_new_branch") as check:
+            self.solve(response(PROGRAM))
+        check.assert_not_called()
+
+    def test_one_log_line_settled_by_the_first_import_of_any_seed(self):
+        self.solve(response(PROGRAM))
+        n = len(os.listdir(self.queue))
+        self.assertEqual(llm_log.pending_count(), 1)
+        self.assertEqual(self.records(), [])
+        self.assertTrue(llm_log.resolve_imported(n - 1))    # a later seed of the call
+        self.assertFalse(llm_log.resolve_imported(0))       # the call is already settled
+        self.assertEqual([r["result"] for r in self.records()], ["solved"])
+        self.assertEqual(llm_log.pending_count(), 0)
+
+    def test_expired_call_is_unsolved_once(self):
+        self.solve(response(PROGRAM))
+        self.assertEqual(llm_log.expire_pending(0, now=10 ** 12), 1)
+        self.assertFalse(llm_log.resolve_imported(1))
+        self.assertEqual([r["result"] for r in self.records()], ["unsolved"])
+
+    def test_condition_is_rewarded_once_per_call(self):
+        self.solve(response(PROGRAM))
+        n = len(os.listdir(self.queue))
+        claims = [globals.claim_group_reward(i) for i in range(n)]
+        self.assertEqual(claims, [True] + [False] * (n - 1))
+        self.assertTrue(globals.claim_group_reward(10 ** 6))   # a seed outside any group
+        self.assertTrue(globals.claim_group_reward(10 ** 6))
+
+    def test_single_input_makes_no_group(self):
+        self.assertTrue(self.solve(response("def generate(rng):\n    return b'zz'")))
+        self.assertEqual(self.seeds()[1], [b"zz"])
+        self.assertTrue(globals.claim_group_reward(0))
+        self.assertTrue(globals.claim_group_reward(0))
+
+    def test_missing_program_queues_nothing_and_logs_an_error(self):
+        self.assertFalse(self.solve("```my_answer: b'MAGIC'```"))
+        self.assertEqual(os.listdir(self.queue), [])
+        self.assertEqual([r["result"] for r in self.records()], ["error"])
+
+    def test_method_2_still_queues_one_judged_input(self):
+        globals.context_escalation = True
+        self.solve(response(PROGRAM), roadblock_state.Attempt(self.cond))
+        self.assertEqual(self.seeds()[1], [b"MAGIC"])
+
+    def test_tools_can_find_every_seed_of_the_call(self):
+        globals.llm_io_dir = os.path.join(self.tmp.name, "llm_io")
+        self.solve(response(PROGRAM))
+        metas = [f for f in os.listdir(globals.llm_io_dir) if f.endswith("_meta.json")]
+        with open(os.path.join(globals.llm_io_dir, metas[0])) as f:
+            meta = json.load(f)
+        self.assertEqual(meta["agent_seed_id"], 0)
+        self.assertEqual(meta["agent_seed_ids"], list(range(len(os.listdir(self.queue)))))
+
+    # the first-version tests above do not apply here
+    test_queues_the_generated_input_that_flips_the_branch = None
+    test_without_a_flip_the_first_input_is_queued_like_the_original = None
+    test_missing_or_broken_program_is_a_counted_bad_answer = None
+    test_off_uses_the_original_prompt_and_answer = None
+
+
+class PaceTest(unittest.TestCase):
+    """The minimum interval between solver rounds (main.may_solve)."""
+
+    def test_zero_interval_is_the_original_rule(self):
+        import main
+        for now in (100.0, 105.0, 106.5, 200.0):
+            self.assertEqual(main.may_solve(now, 100.0, 104.0, 6, 0), now - 100.0 > 6)
+
+    def test_interval_counts_from_the_end_of_the_last_round(self):
+        import main
+        self.assertFalse(main.may_solve(130.0, 100.0, 110.0, 6, 30))
+        self.assertTrue(main.may_solve(140.0, 100.0, 110.0, 6, 30))
+        self.assertTrue(main.may_solve(10.0, 0.0, 0.0, 6, 0))
+
+    def test_default_interval_follows_method_5(self):
+        code = ("import globals; print(globals.MIN_CALL_INTERVAL_SEC, globals.GEN_QUEUE_ALL)")
+        agent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("SMART_METHODS", "MIN_CALL_INTERVAL_SEC", "GEN_QUEUE_ALL")}
+
+        def run(**extra):
+            out = subprocess.run([sys.executable, "-c", code], cwd=agent_dir, env={**env, **extra},
+                                 capture_output=True, text=True, check=True)
+            return out.stdout.split()
+        self.assertEqual(run(), ["0.0", "True"])
+        self.assertEqual(run(SMART_METHODS="m5"), ["30.0", "True"])
+        self.assertEqual(run(SMART_METHODS="m5", MIN_CALL_INTERVAL_SEC="45", GEN_QUEUE_ALL="0"),
+                         ["45.0", "False"])
 
 
 if __name__ == "__main__":

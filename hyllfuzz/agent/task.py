@@ -108,9 +108,11 @@ class Cond_Tracker:
                 cond_name = src_seed_path.split(
                     ",")[1].replace("+", "/")
                 reward = 1
-                logging.debug(
-                    f"Update cond interestingness: {cond_name} with reward: {reward}")
-                globals.update_cond_interestingness(cond_name, reward)
+                # method 5 queues several seeds per call: reward the call once
+                if globals.claim_group_reward(int(src_id)):
+                    logging.debug(
+                        f"Update cond interestingness: {cond_name} with reward: {reward}")
+                    globals.update_cond_interestingness(cond_name, reward)
 
             # Step 1: dump the execution trace
             dumped_conds = self.dump_cond(seed_path)

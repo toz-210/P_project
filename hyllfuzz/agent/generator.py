@@ -1,12 +1,16 @@
 """
 Method 5 (project_docs/design_generator.md): ask the LLM for a small Python
 program that generates inputs, instead of one input. The agent runs it to get
-up to GEN_INPUTS varied inputs, runs up to GEN_CHECK_MAX of them on the
-AutoTrace build, and queues the first one that takes an uncovered branch of the
-roadblock (or the first input if none does, as the original queues its single
-answer). One call still yields one agent seed and one log line, so the log
-format does not change; the gain is a higher chance that a call solves its
-roadblock, which means fewer retries.
+up to GEN_INPUTS varied inputs and queues all of them as agent seeds; AFL keeps
+the ones that add coverage when it syncs them (GEN_QUEUE_ALL). One call still
+writes one log line, settled by the first import of any of its seeds, so the
+log format does not change. An offline check on 60 MuJS baseline prompts found
+a new edge in 90% of the calls, against 35% for the original single input
+(design_generator.md 7).
+
+With GEN_QUEUE_ALL=0, or with method 2 on, the first version is used: run up to
+GEN_CHECK_MAX inputs on the AutoTrace build and queue the first one that takes
+an uncovered branch of the roadblock (or the first input if none does).
 
 The program is code written by the LLM. It runs in a separate Python process
 (`python3 -I`), in a temporary directory, with a minimal environment, a time
@@ -186,6 +190,21 @@ class Answerer:
                                       self.args, data)
         branches = taken.get(self.key) if taken else None
         return bool(branches and set(branches) - self._covered())
+
+    def answer_all(self, response: str) -> list:
+        """
+        Every distinct input the response's program generates, in order (queue
+        all). Nothing runs on the AutoTrace build: AFL keeps the inputs that
+        add coverage when it syncs them.
+        """
+        self.program = extract_program(response)
+        if self.program is None:
+            logging.error("No generator program found in the response")
+            return []
+        inputs = run_program(self.program)
+        self.generated = len(inputs)
+        logging.info(f"Generator produced {len(inputs)} distinct inputs for {self.cond_key}")
+        return inputs
 
     def answer(self, response: str) -> Optional[bytes]:
         self.program = extract_program(response)

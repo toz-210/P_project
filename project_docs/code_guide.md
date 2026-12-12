@@ -201,7 +201,7 @@ flowchart TD
 | `agent/roadblock_state.py` | 2 | roadblock마다 시도 수, 레벨, 결과 대기, skip 상태. `Attempt`가 호출 한 번의 결과를 받아 반영 |
 | `agent/input_probe.py` | 3 (1·5도 사용) | **후보 입력을 AutoTrace 빌드로 실행해 그 조건에서 어느 분기를 탔는지 읽는 공용 도구**(`run_input`), 방법 1·3이 쓰는 빠른 분기 확인(`Prober`), 방법 3의 판별 |
 | `agent/lookahead.py` | 4 | 조건 줄 다음부터 함수 끝까지 소스를 잘라 slice에 붙임 |
-| `agent/generator.py` | 5 | 프롬프트의 답 형식 교체, LLM이 쓴 생성 프로그램을 격리 실행, 만든 입력 중 하나 고르기 |
+| `agent/generator.py` | 5 | 프롬프트의 답 형식 교체, LLM이 쓴 생성 프로그램을 격리 실행, 만든 입력 전부 돌려주기(처음 방식: 하나 고르기) |
 
 `input_probe.run_input`이 하는 일을 알아 두면 방법 1·3·5가 모두 이해됩니다.
 
@@ -228,7 +228,7 @@ flowchart TD
 | 2 문맥 확장 | 작은 slice로 시작해 실패할 때마다 키움, 5번 실패하면 skip | 매 호출 | `roadblock_state.py`, `task.run_escalating` | `context_level`, `decision: "skip"` | `design_context_escalation.md` |
 | 3 미루기 | AFL 큐의 다른 시드 8개를 실행해도 조건 줄의 실행 횟수와 바로 뒤 줄이 시드와 모두 같으면 입력과 무관으로 보고 뒤로 미룸(2026-12-10까지는 바이트 변형으로 분기가 바뀌는지 봄) | roadblock당 첫 호출 전 한 번 | `input_probe.py`, `task.defer_if_input_independent` | `decision: "defer"` | `design_input_independent.md` |
 | 4 뒤쪽 검사 | 조건 뒤 함수 끝까지의 코드를 보여 주고 뒤쪽 검사까지 만족하게 함 | 매 호출 | `lookahead.py`, `task.solve_cond` | (그대로) | `design_lookahead.md` |
-| 5 생성 프로그램 | 입력 대신 `generate(rng)` 프로그램을 받아 여러 입력을 만들고 하나를 고름 | 매 호출 | `generator.py`, `prompt.generate_input_to_cond` | (그대로) | `design_generator.md` |
+| 5 생성 프로그램 | 입력 대신 `generate(rng)` 프로그램을 받아 여러 입력을 만들고 전부 넣음. 정체 중 호출 사이 최소 간격(기본 30초, `main.may_solve`) | 매 호출 | `generator.py`, `prompt.generate_input_to_cond`, `main.py`, `llm_log.add_pending`, `globals.claim_group_reward` | (그대로) | `design_generator.md` |
 
 ### 방법 2의 실패 세기 (가장 헷갈리는 부분)
 
@@ -280,7 +280,9 @@ flowchart TD
 | `PROBE_EXEC_TIMEOUT_SEC` | 10 | 후보 실행 1번의 시간 제한 |
 | `DICT_MAX_CONSTANTS`, `DICT_MAX_CANDIDATES` | 16, 32 | 방법 1 상수·후보 수 |
 | `LOOKAHEAD_LINES` | 30, 60, 120 | 방법 4가 붙이는 최대 줄 수(방법 2 레벨별, 꺼져 있으면 60) |
-| `GEN_INPUTS`, `GEN_CHECK_MAX` | 32, 16 | 방법 5 생성 입력 수, 직접 확인하는 수 |
+| `GEN_INPUTS`, `GEN_CHECK_MAX` | 32, 16 | 방법 5 생성 입력 수, 처음 방식에서 직접 확인하는 수 |
+| `GEN_QUEUE_ALL` | 켬 | 방법 5에서 생성 입력 전부 넣기(`GEN_QUEUE_ALL=0`이면 하나만) |
+| `MIN_CALL_INTERVAL_SEC` | 방법 5면 30, 아니면 0 | 정체 중 한 회차가 끝난 뒤 다음 회차까지 최소 간격(초) |
 | `GEN_TIMEOUT_SEC`, `GEN_MAX_INPUT_BYTES` | 20, 1 MiB | 방법 5 프로그램 시간 제한, 입력 크기 상한 |
 
 숫자는 예비 실행 뒤 조정할 수 있습니다. 바꾸면 `decisions.md`에 기록합니다.
@@ -304,7 +306,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `test_fast_check.py` | 빠른 분기 확인: 기록에서 조건 뒤 줄 뽑기(호출된 함수 건너뛰기, 반복 줄, 반환·종료, 경로), `get-branch` 생략·확정·대체 경로, 부분집합은 "같음"이 아님(반복문), 기록 줄이기(목표 파일 줄만, 결과 같음), 방법 1·3에서 결과가 꺼졌을 때와 같음 |
 | `test_dict_stage.py` | 방법 1: 상수 뽑기, 후보, 뒤집힘 확인, 기록, 루프 연동, 측정 도구 |
 | `test_lookahead.py` | 방법 4: 함수 끝 찾기(문자열·주석 안 중괄호 무시), 프롬프트 반영 |
-| `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체 |
+| `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체, 전부 넣기(한 번만 판정·보상), 호출 간격 |
 | `test_roadblock_neighbors.py` | 방법 4 측정 도구 |
 | `test_llm_input_outcome.py` | LLM 입력 결과 측정 도구: 파일 이름 읽기, 세 갈래 분류, 토큰, `llm_io`로 방법 1 입력 빼기, 폴더가 없어도 계속 |
 | `scripts/tests/test_run_one.py` | 비교군별 실행, 방법 전달, 종료 처리, `run_meta.json`, 오류 코드 |

@@ -200,9 +200,16 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
         save_llm_io(messages, result.text, meta)
         answer = result.text.strip()
 
+        more_answers = []
         if answerer is not None:
-            # method 5: run the generator program and pick one of its inputs
-            answer = answerer.answer(answer)
+            # method 5: run the generator program; queue all of its inputs, or
+            # pick one (first version, and always with method 2's verdict)
+            if globals.GEN_QUEUE_ALL and attempt is None:
+                answers = answerer.answer_all(answer)
+                answer = answers[0] if answers else None
+                more_answers = answers[1:]
+            else:
+                answer = answerer.answer(answer)
             answerer.save_program(meta["call_id"])
             if answer is None:
                 record["result"] = "error"
@@ -241,11 +248,21 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
         # the seed is saved as id:<seed_id>; AFL names its import sync:agent,src:<seed_id>
         seed_id = globals.current_agent_input_id
         input_path = save_input_to_agent_queue(answer, solving_target)
+        # method 5 (queue all): the call's other inputs, as seeds of one group
+        extra_seed_ids = []
+        for more in more_answers:
+            more_id = globals.current_agent_input_id
+            if save_input_to_agent_queue(more, solving_target):
+                extra_seed_ids.append(more_id)
+        if extra_seed_ids:
+            globals.set_seed_group([seed_id] + extra_seed_ids)
         # method 2's immediate verdict: run the saved input now (None: not used)
         flipped = attempt.verify(input_path) if attempt is not None and input_path else None
         if globals.llm_io_dir:
             # lets tools match the saved call with AFL's import (sync:agent,src:<id>)
             meta["agent_seed_id"] = seed_id
+            if extra_seed_ids:
+                meta["agent_seed_ids"] = [seed_id] + extra_seed_ids
             if flipped is not None:
                 meta["immediate_flipped"] = flipped
             save_llm_io(messages, result.text, meta)
@@ -256,7 +273,8 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             else:
                 attempt.on_generated(seed_id)
                 on_result = (lambda res, sid=seed_id: attempt.on_result(sid, res))
-        llm_log.add_pending(seed_id, record, meta["end_time"], on_result=on_result)
+        llm_log.add_pending(seed_id, record, meta["end_time"], on_result=on_result,
+                            extra_seed_ids=extra_seed_ids)
         res_list.append(True)
 
     # return True if most of the prompting results is True

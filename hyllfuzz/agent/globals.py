@@ -107,13 +107,56 @@ lookahead: bool = "m4" in smart_methods
 LOOKAHEAD_LINES: list = [30, 60, 120]
 
 # Method 5 (project_docs/design_generator.md): ask for a generator program
-# instead of one input; run it for GEN_INPUTS inputs, check up to GEN_CHECK_MAX
-# of them on the AutoTrace build and queue one (a new-branch one if any).
+# instead of one input and run it for GEN_INPUTS inputs.
 generator_mode: bool = "m5" in smart_methods
 GEN_INPUTS: int = 32
-GEN_CHECK_MAX: int = 16
 GEN_TIMEOUT_SEC: int = 20
 GEN_MAX_INPUT_BYTES: int = 1 << 20
+# Queue every distinct generated input; AFL keeps the ones that add coverage
+# when it syncs them. GEN_QUEUE_ALL=0 restores the first version: check up to
+# GEN_CHECK_MAX inputs on the AutoTrace build and queue one. With method 2 on,
+# one input is always queued, since its verdict judges a single input.
+GEN_QUEUE_ALL: bool = os.environ.get("GEN_QUEUE_ALL", "1") != "0"
+GEN_CHECK_MAX: int = 16
+# Seconds between the end of one solver round and the start of the next while
+# the fuzzer is stuck. A method 5 call costs about twice as much as an original
+# one but adds far more coverage, so method 5 spends that on fewer calls
+# (design_generator.md 7). 0 keeps the original pace.
+MIN_CALL_INTERVAL_SEC: float = float(
+    os.environ.get("MIN_CALL_INTERVAL_SEC", "30" if generator_mode else "0"))
+
+# Agent seeds saved from one call form a group; AFL importing any of them
+# rewards the condition once (task.Cond_Tracker).
+_seed_group: dict = {}
+_rewarded_groups: set = set()
+_seed_group_lock = threading.Lock()
+
+
+def set_seed_group(seed_ids: list) -> None:
+    with _seed_group_lock:
+        for sid in seed_ids:
+            _seed_group[int(sid)] = int(seed_ids[0])
+
+
+def claim_group_reward(seed_id: int) -> bool:
+    """
+    Whether AFL importing agent seed `seed_id` should reward its condition:
+    always for a seed outside a group, once per group otherwise.
+    """
+    with _seed_group_lock:
+        group = _seed_group.get(int(seed_id))
+        if group is None:
+            return True
+        if group in _rewarded_groups:
+            return False
+        _rewarded_groups.add(group)
+        return True
+
+
+def reset_seed_groups() -> None:
+    with _seed_group_lock:
+        _seed_group.clear()
+        _rewarded_groups.clear()
 
 
 def incre_total_prompting_times() -> None:
