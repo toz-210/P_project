@@ -51,9 +51,16 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 **12/12 밤(2차) 기준 먼저 할 일**:
 
-1. jq 기준선 5회가 끝나면(**12/13(일) 오전 8시 40분쯤**, 12/12 12:42 시작 + 4시간 × 5) 노트북에서 `git pull`(이 브랜치) 후 MuJS `smart --methods m5` 1시간. 볼 것은 `design_generator.md` 7절 끝. 통과하면 `smart` MuJS 4시간 × 5회(12/13 10시 30분쯤 ~ 12/14 6시 30분쯤), 이어서 시간이 되면 `smart` jq 4시간 × 5회(12/15 2시 30분쯤 종료). 한도는 12/14(월) 10:00 초기화
+1. jq 기준선 5회가 끝나면(**12/13(일) 오전 8시 40분쯤**, 12/12 12:42 시작 + 4시간 × 5) 노트북에서 `git pull`(이 브랜치) 후 MuJS `smart --methods m5` 1시간. 볼 것은 `design_generator.md` 7절 끝. 통과하면 `smart` MuJS 4시간 × 5회(12/13 10시 30분쯤 ~ 12/14 6시 30분쯤). 그 뒤는 아래 "calc 사례 연구" 순서(calc 빌드 확인 → calc 비교군별 1회 → jq `smart` 5회, 12/15 오후~저녁 종료). 한도는 12/14(월) 10:00 초기화
 2. 정우와: C1의 캐시 쓰기 단가(양쪽 모두 일반 입력 단가로), 방법 5의 반입 수 세는 법, `smart` 구성(`incidents.md` 8절). `smart` 결과를 보기 전에 정함
 3. 실행 중 LLM 생성 코드를 노트북에서 돌림(네트워크는 막지 않음, `design_generator.md` 3절). 원영이 괜찮은지 판단
+4. **calc 사례 연구(크래시)**: 지금까지 38개 실행 모두 `unique_crashes` 0(MuJS의 hang은 무한 루프 JavaScript라 버그 아님). 논문은 jq·MuJS에서 버그를 보고하지 않았고, 버그 7개는 cxxfilt 2·php 2·calc 3(24시간 × 10회). calc의 3개는 GitHub `lcn2/calc` 이슈 #174·#175·#176으로 보임(보고자 `mengrj`, 2025-12-23, 2.16.0.2 기준, 2.16.0.3에서 수정. 논문에 이슈 번호는 없어 추정)
+   - #174 `4i ^ 3i ^ 3635.61`(`value.c` null 역참조), #176 `a=53I ^21 ; a--+ a ^a`(`zmath.c` memset 음수 크기), #175 여는 괄호 수천 개(스택 넘침, 개발자는 자원 문제로 봄). 셋 다 sanitizer 없는 일반 빌드에서 SIGSEGV
+   - 저장소의 `benchmark/calc`는 v2.16.0.0. 0.0 → 0.2 사이에 `value.c`·`zmath.c`·`comfunc.c`·`qmath.c`는 그대로라 #174·#176은 남아 있을 것. `codegen.c`는 바뀌어 #175는 확인 필요
+   - 순서: (1) 12/14 MuJS `smart`가 끝난 틈에 calc를 Dockerfile대로 세 벌(AFL용, AutoTrace용 `-O0 -g`, gcov용) 빌드(약 40분, 실험 중 빌드 금지). 입력은 표준 입력(`calc < seed`), agent도 지원. `scripts/targets/calc.env` 필요 (2) 공개된 크래시 입력(`github.com/mengrj/calc-crash-seeds`의 seed-1, 2, 4)으로 AFL 빌드가 죽는지 확인. **확인용으로만 쓰고 시작 시드로 넣지 않음**(시드는 `benchmark/shared/seeds/calc` 하나) (3) AFL만 5분으로 속도 확인 (4) 통과하면 calc `afl`·`hyllfuzz`·`smart --methods m5` 각 4시간 1회(12시간) → jq `smart` 5회(20시간)
+   - 비교군별 1회라 통계가 아닌 사례 연구(논문 RQ.5처럼). 볼 것: 버그별 처음 크래시 시각과 그때까지의 LLM 비용, 크래시 입력이 어느 이슈인지(스택 위치로 분류). 4시간 안에 0일 수 있으므로 발표 이야기를 크래시에 걸지 않음. 알려진 버그를 다시 찾은 것이라고 밝힘
+   - calc를 대상으로 추가하는 것은 평가 구성 변경이라, 빌드 확인이 통과하면 `decisions.md`에 기록하고 정우에게 알림
+5. **ASan 재실행**: 끝난 실행의 큐와 hang 입력을 sanitizer 빌드(MuJS `make sanitize` → `build/sanitize/mujs`, calc는 같은 방식으로)로 다시 실행해, 죽지 않고 지나간 메모리 오류를 찾음. LLM 비용 없음, 실험 사이 틈이나 실험이 모두 끝난 뒤에. 0이어도 "sanitizer로 확인해도 0"이라는 근거가 됨
 
 **`smart` MuJS 실행 명령(노트북에서, jq 기준선이 끝난 뒤)**. 노트북은 12/12 기준 `9c8e3e8`이라 방법 5 개정이 없음. jq 실행 중에 `git pull`하면 돌고 있는 agent가 바뀐 파일을 읽을 수 있으므로 반드시 끝난 뒤에 받음.
 
