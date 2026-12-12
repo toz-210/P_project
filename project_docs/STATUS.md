@@ -48,6 +48,33 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 2. 정우와: C1의 캐시 쓰기 단가(양쪽 모두 일반 입력 단가로), 방법 5의 반입 수 세는 법, `smart` 구성(`incidents.md` 8절). `smart` 결과를 보기 전에 정함
 3. 실행 중 LLM 생성 코드를 노트북에서 돌림(네트워크는 막지 않음, `design_generator.md` 3절). 원영이 괜찮은지 판단
 
+**`smart` MuJS 실행 명령(노트북에서, jq 기준선이 끝난 뒤)**. 노트북은 12/12 기준 `9c8e3e8`이라 방법 5 개정이 없음. jq 실행 중에 `git pull`하면 돌고 있는 agent가 바뀐 파일을 읽을 수 있으므로 반드시 끝난 뒤에 받음.
+
+MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 시험만으로는 볼 것이 적음. **추천은 5회를 바로 시작하고 1회차의 첫 1시간을 시험으로 보는 것**(이상하면 멈추고 고침).
+
+1. jq가 끝났는지 확인
+   ```bash
+   tail -3 ~/main.log      # 마지막 줄이 jq_hyllfuzz_05 exit=0
+   pgrep -af run_one.sh    # 아무것도 안 나와야 함
+   tmux ls                 # jqbase 세션이 없어야 함
+   ```
+2. 코드 받기와 테스트(약 30초). 커밋은 이 브랜치의 최신, 테스트 마지막 줄은 `OK`
+   ```bash
+   cd ~/P_project && git pull --ff-only && git log --oneline -1
+   python3 -m unittest discover hyllfuzz/agent/tests 2>&1 | tail -3
+   ```
+3. 실행(둘 중 하나)
+   - 가. 추천: 5회 바로 시작
+     ```bash
+     tmux new -d -s m5main 'cd ~/P_project && for i in 01 02 03 04 05; do SAVE_LLM_IO=1 scripts/run_one.sh smart mujs results/mujs/smart/m5_$i 14400 --methods m5; echo "mujs_smart_m5_$i exit=$? $(date)" >> ~/main.log; done'
+     ```
+   - 나. 1시간 시험만
+     ```bash
+     tmux new -d -s m5pilot 'cd ~/P_project && SAVE_LLM_IO=1 scripts/run_one.sh smart mujs results/mujs/smart/m5_pilot 3600 --methods m5; echo "mujs_smart_m5_pilot exit=$? $(date)" >> ~/main.log'
+     ```
+4. 시작 확인: `pgrep -af run_one.sh; pgrep -a afl-fuzz`(둘 다 보여야 함)
+5. 1시간 뒤 확인(맥에서 SSH로 Claude Code가 볼 수 있음): `agent/generators/`에 프로그램이 저장되는지, agent 큐에 호출당 입력이 여러 개 들어가는지, 호출 사이가 30초 이상인지, 호출당 토큰이 오프라인 확인과 비슷한지(입력 약 3,300 / 출력 약 1,600), 1시간 경로·bitmap이 기준선 1시간(경로 약 2,000, bitmap 약 6.5%)보다 낮지 않은지, 생성 프로그램이 남긴 파일·프로세스가 없는지
+
 **12/12 밤(1차) 기준 할 일(일부는 위로 대체)**:
 
 1. 노트북(SSH, 읽기만): MuJS 기준선의 응답 글자 수, 답 앞 설명의 비율, `output_tokens`의 관계를 확인. 출력에 줄일 여지(생각 과정 등)가 있는지 판단. 결과 폴더는 `~/P_project/results`
