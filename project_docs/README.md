@@ -42,6 +42,7 @@
 | [experiment_runbook.md](experiment_runbook.md) | 실험 노트북 운영 안내: 계정을 나눠 쓰는 방식, 실행 명령, 실행 후 확인, 지금까지 확인한 것, 막혔을 때, 반납 전에 할 일 | 실행 방법이나 진행 상황이 바뀔 때 |
 | [incidents.md](incidents.md) | 실험 운영 기록과 사고: 실행 목록, `afl` 단독 실행의 정체 시점, 사고 2건, 원본 동작과 방법 3에서 발견한 것, 고쳐야 할 것, 운영 절차 | 실행을 돌렸을 때, 사고나 새 발견이 있을 때 |
 | [ideas_wonyoung.md](ideas_wonyoung.md) | 원영이 기억해 두라고 한 아이디어와 그 뒤의 경과: 캐싱, 버퍼, taint, 목표 위치만 계측, 성공을 둘로 나눠 세기, 중간 발표에서 받은 질문 | 원영과 설계를 상의할 때. 구현 요청이 아님 |
+| [related_work_coin_ctxfuzz.md](related_work_coin_ctxfuzz.md) | COIN(EMNLP 2026)과 CtxFuzz(ASE 2026)의 신빙성 검토, 결과 해석과 지표의 근거로 쓸 수 있는 점, 향후 과제로 언급할 점 | 지표나 결과의 근거를 댈 때. 구현 요청이 아님 |
 
 새 문서를 만들면 이 표에 한 줄을 추가합니다.
 
