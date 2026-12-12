@@ -214,7 +214,7 @@ def metadata_warnings(out, args, rep):
     expected = {"run_id": f"{args.target}-{args.fuzzer}-{rep:02d}", "fuzzer": args.fuzzer,
                 "target": args.target, "rep": rep, "duration_sec": args.duration_sec}
     for key, value in expected.items():
-        if meta.get(key) != value:
+        if meta.get(key) != value or type(meta.get(key)) is not type(value):
             warnings.append(f"run_meta.json {key} does not match the requested run")
     active = set((args.methods or "m1,m2,m3,m4").split(",")) if args.fuzzer == "smart" else set()
     methods = meta.get("methods")
@@ -222,6 +222,12 @@ def metadata_warnings(out, args, rep):
             type(methods.get(m, False) if m == "m5" else methods.get(m)) is not bool
             or methods.get(m, False) != (m in active) for m in METHODS):
         warnings.append("run_meta.json methods do not match the requested configuration (missing m5 means false)")
+    try:
+        start, end = (datetime.fromisoformat(meta[k].replace('Z', '+00:00')) for k in ('start_ts', 'end_ts'))
+        if start.tzinfo is None or end.tzinfo is None or (end - start).total_seconds() < args.duration_sec:
+            raise ValueError('incomplete duration')
+    except (KeyError, TypeError, AttributeError, ValueError, OverflowError):
+        warnings.append('run_meta.json lacks valid completed timestamps spanning the requested duration')
     return warnings
 
 
@@ -244,8 +250,9 @@ def reproducibility(target=None):
     if target:
         files.append(REPO / 'scripts/targets' / (target + '.env'))
     digests = {str(p.relative_to(REPO)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files if p.is_file()}
+    dirty = git('status', '--porcelain', '--untracked-files=no')
     return {'source_sha256': digests, 'commit': git('rev-parse', 'HEAD'),
-            'tracked_worktree_dirty': bool(git('status', '--porcelain', '--untracked-files=no')),
+            'tracked_worktree_dirty': None if dirty is None else bool(dirty),
             'explicit_parameters': {k: os.environ.get(k) for k in keys},
             'effective_defaults': None,
             'note': 'Environment presence does not prove the producer consumes an override. No inferred defaults.'}

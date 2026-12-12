@@ -1,5 +1,5 @@
 """Read the shared JSONL interface without importing the fuzzer."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 import json
 import math
@@ -18,6 +18,9 @@ class LogRead:
     records: list
     warnings: list
     state: str
+    rejected_records: int = 0
+    repeated_records: int = 0
+    missing_context_usage: dict = field(default_factory=dict)
 
 
 def unique_object(pairs):
@@ -57,7 +60,7 @@ def record_errors(record):
     except (ValueError, TypeError, AttributeError, OverflowError):
         errors.append('ts must be an ISO-8601 timestamp with timezone')
     for key in INTEGER_FIELDS:
-        if type(record[key]) is not int or record[key] < 0:
+        if type(record[key]) is not int or not number(record[key]):
             errors.append(f'{key} must be a non-negative integer')
     for key in ('elapsed_sec', 'latency_sec', 'wait_sec'):
         if not number(record[key]):
@@ -100,20 +103,41 @@ def read_log(path, running=False):
     warnings, records = [], []
     expected_run_id = None
     first_run_line = None
+    seen = {}
+    rejected = 0
+    repeated = 0
+    missing_context = {}
     try:
         with path.open('rb') as stream:
             for line_number, raw in enumerate(stream, 1):
                 try:
                     record = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
                     errors = record_errors(record)
+                    # Isolate recognizable pre-context calls without admitting them to C1-C6.
+                    if (isinstance(record, dict) and record.get('decision') == 'call'
+                            and 'context_level' not in record
+                            and not record_errors(dict(record, context_level=None))):
+                        counts = missing_context.setdefault(record['run_id'], {
+                            'calls': 0, 'input_tokens': 0, 'output_tokens': 0, 'cost_usd': None})
+                        counts['calls'] += 1
+                        counts['input_tokens'] += record['input_tokens']
+                        counts['output_tokens'] += record['output_tokens']
                 except UnicodeError as exc:
                     errors = [f'invalid UTF-8: {exc}']
                 except (ValueError, RecursionError) as exc:
                     errors = [f'invalid JSON: {exc}']
                 if errors:
+                    rejected += 1
                     classification = 'possibly in-flight trailing record; not validated: ' if running and not raw.endswith(b'\n') else ''
                     warnings.append(f'{path.name}:{line_number}: ' + classification + '; '.join(errors))
                     continue
+                fingerprint = json.dumps(record, sort_keys=True, separators=(',', ':'))
+                if fingerprint in seen:
+                    repeated += 1
+                    if record['decision'] == 'call':
+                        warnings.append(f'{path.name}:{line_number}: repeated identical call from line {seen[fingerprint]}; identity ambiguous, pricing unavailable')
+                else:
+                    seen[fingerprint] = line_number
                 if expected_run_id is None:
                     expected_run_id, first_run_line = record['run_id'], line_number
                 elif record['run_id'] != expected_run_id:
@@ -129,4 +153,4 @@ def read_log(path, running=False):
     state = 'partial' if warnings else ('ok' if records else 'empty')
     if state == 'empty':
         warnings.append(f'{path.name}: file empty')
-    return LogRead(records, warnings, state)
+    return LogRead(records, warnings, state, rejected, repeated, missing_context)

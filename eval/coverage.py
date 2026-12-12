@@ -17,6 +17,11 @@ import subprocess
 import sys
 import tempfile
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from eval.log_reader import unique_object
+
 
 class MeasurementError(Exception):
     """The inputs or measurement cannot establish a reliable P1 value."""
@@ -32,7 +37,7 @@ def digest(path):
 
 def read_json(path):
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
         if not isinstance(value, dict):
             raise ValueError("expected an object")
         json.dumps(value, allow_nan=False)
@@ -356,9 +361,11 @@ def options(argv):
     args = parser.parse_args(argv)
     if args.target_config:
         try:
-            profile = json.loads(args.target_config.read_text(encoding="utf-8"))
+            profile = json.loads(args.target_config.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
             if not isinstance(profile, dict) or not isinstance(profile.get("target"), str):
                 raise ValueError("profile requires target")
+            if "binary" in profile and (not isinstance(profile["binary"], str) or not profile["binary"]):
+                raise ValueError("profile binary must be a nonempty string")
             args.profile_target = profile["target"]
             if args.binary is None:
                 args.binary = profile.get("binary")

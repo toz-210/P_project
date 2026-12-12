@@ -38,6 +38,10 @@ meta = {"run_id": f"{target}-{fuzzer}-{out.name}", "fuzzer": fuzzer, "target": t
         "model": None if fuzzer == "afl" else "sonnet", "methods": {"m1": False, "m2": False, "m3": False, "m4": False},
         "seed_dir": "test seeds (test source)", "cores": 1, "machine": "test CPU, Linux",
         "start_ts": "2026-12-03T00:00:00+00:00", "end_ts": "2026-12-03T00:00:01+00:00"}
+from datetime import datetime, timedelta
+meta['end_ts'] = (datetime.fromisoformat(meta['start_ts']) + timedelta(seconds=int(duration))).isoformat()
+if os.environ.get('EARLY_END'):
+    meta['end_ts'] = meta['start_ts']
 active = (extra[1] if extra else "m1,m2,m3,m4").split(",") if fuzzer == "smart" else []
 meta["methods"] = {m: m in active for m in ("m1", "m2", "m3", "m4")}
 if "m5" in active or os.environ.get("M5_KEY"):
@@ -252,6 +256,32 @@ AFL_FUZZ="$REPO_ROOT/afl-fuzz"
         self.out("smart").symlink_to(self.root / "absent")
         self.assertEqual(self.run_cli("smart", "jq", 1, 10).returncode, 2)
         self.assertTrue(self.out("smart").is_symlink())
+
+    def test_early_metadata_cannot_be_a_success(self):
+        result = self.run_cli("afl", "jq", 1, 10, EARLY_END="1")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.status()["status"], "failed")
+        self.assertEqual(self.status()["launcher_exit_code"], 0)
+        self.assertTrue(self.out().exists())
+
+    def test_forced_stop_exit_three_is_preserved(self):
+        result = self.run_cli("afl", "jq", 2, 10, FAIL_REP="1", FAIL_CODE="3")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.status()["status"], "failed")
+        self.assertEqual(self.status()["launcher_exit_code"], 3)
+        self.assertEqual(self.status(rep=2)["status"], "succeeded")
+
+    def test_single_and_combined_methods_use_exact_arguments(self):
+        for i, methods in enumerate(('m1', 'm2', 'm3', 'm1,m2', 'm1,m2,m3')):
+            # Independent target names keep existing output protection active.
+            target = 'case' + str(i)
+            (self.root / 'scripts/targets' / (target + '.env')).write_text(
+                (self.root / 'scripts/targets/jq.env').read_text())
+            result = self.run_cli("smart", target, 1, 10, "--methods", methods)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            out = self.root / 'results' / target / 'smart/01'
+            invocation = json.loads((out / 'arguments.json').read_text())
+            self.assertEqual(invocation['argv'][-2:], ['--methods', methods])
 
     def test_failure_is_preserved_and_later_repeats_continue(self):
         result = self.run_cli("afl", "jq", 3, 10, FAIL_REP="2", FAIL_CODE="7")

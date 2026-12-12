@@ -37,7 +37,7 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
     cost = None if cost_reason else float(sum(PRICES[k] * tokens[k] for k in PRICES) / Decimal(1000000))
     results = Counter(r['result'] for r in calls)
     decisions = Counter(r['decision'] for r in records)
-    solved = {r['roadblock'] for r in records if r['result'] == 'solved'}
+    solved = {(r['run_id'], r['roadblock']) for r in records if r['result'] == 'solved'}
     roadblocks = defaultdict(lambda: {'calls': 0, 'solved': 0, 'errors': 0, 'tokens': 0})
     levels = Counter()
     cumulative, count, total = [], 0, 0
@@ -66,5 +66,5 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
             'cost_per_solved_usd': cost / len(solved) if cost is not None and solved else None,
             'cost_per_hour_usd': cost * 3600 / duration_sec
             if cost is not None and number(duration_sec) and duration_sec > 0 else None,
-            'wait_sec': sum(r['wait_sec'] for r in calls), 'roadblocks': dict(roadblocks),
+            'wait_sec': sum(r['wait_sec'] for r in calls), 'roadblocks': dict(roadblocks) if len(run_ids) == 1 else {},
             'context_levels': dict(levels), 'latency': latency, 'cumulative': cumulative}

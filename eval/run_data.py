@@ -2,9 +2,11 @@
 import csv
 import io
 import json
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 from pathlib import Path
-from .log_reader import number, read_log, timestamp
+from .log_reader import number, read_log, timestamp, unique_object
 from .metrics import summarize
 
 
@@ -25,7 +27,7 @@ def read_object(path, warnings):
     if not raw:
         return {}
     try:
-        obj = json.loads(raw)
+        obj = json.loads(raw, object_pairs_hook=unique_object)
         if not isinstance(obj, dict):
             raise ValueError('expected object')
         # Reject non-standard JSON numbers, including in nested metadata.
@@ -65,7 +67,7 @@ def execution_status(root, meta, warnings):
         return state, 'absent'
     status = read_object(path, warnings)
     value = status.get('status')
-    if value not in ('running', 'succeeded', 'failed', 'interrupted') or status.get('rep') != meta.get('rep'):
+    if value not in ('running', 'succeeded', 'failed', 'interrupted') or type(status.get('rep')) is not int or status.get('rep') != meta.get('rep'):
         warnings.append('B5 status is invalid or does not match the repetition')
         return 'unknown', 'invalid'
     if value != 'succeeded':
@@ -79,7 +81,17 @@ def execution_status(root, meta, warnings):
     return 'completed', value
 
 
-def read_p1(report_path, meta, warnings):
+def check_measurement_origin(manifest, total, run_dir):
+    baseline = manifest.get('baseline_branch_total', total)
+    if type(baseline) is not int or baseline != total:
+        raise ValueError('B4 baseline denominator differs from final report')
+    if run_dir is not None and manifest.get('queue_times_sha256'):
+        tsv = run_dir / 'queue_times.tsv'
+        if tsv.exists() and sha256(tsv.read_bytes()).hexdigest() != manifest['queue_times_sha256']:
+            raise ValueError('B4 queue timestamp digest mismatch')
+
+
+def read_p1(report_path, meta, warnings, run_dir=None):
     """Accept final B4 artifacts together, never a raw/partial gcovr report alone."""
     try:
         errors = []
@@ -93,6 +105,7 @@ def read_p1(report_path, meta, warnings):
                 and number(report.get('branch_percent'))
                 and abs(report['branch_percent'] - 100 * covered / total) <= .11):
             raise ValueError('invalid gcovr summary counts/percentage')
+        check_measurement_origin(manifest, total, run_dir)
         if (manifest.get('status') != 'complete' or manifest.get('errors')
                 or not meta.get('run_id') or manifest.get('run_id') != meta['run_id']
                 or time_value(meta.get('start_ts')) is None
@@ -125,10 +138,22 @@ def read_p1(report_path, meta, warnings):
         return None
 
 
+def synthetic_run(path, meta):
+    return meta.get('synthetic') is True or 'fixtures' in path.parts or any(
+        word in str(meta.get(key, '')).lower() for key in ('machine', 'seed_dir')
+        for word in ('fixture', 'synthetic'))
+
+
 def read_run(directory, gcov_report=None):
     root = Path(directory)
     warnings = []
     meta = read_object(root / 'run_meta.json', warnings)
+    invalid_identity = (root / 'run_meta.json').exists() and (
+        not isinstance(meta.get('run_id'), str) or not meta['run_id']
+        or (meta.get('model') is not None and
+            (not isinstance(meta['model'], str) or not meta['model'])))
+    if invalid_identity:
+        warnings.append('Invalid associated metadata. Monetary metrics suppressed.')
     if isinstance(meta.get('methods'), dict):
         meta['methods'].setdefault('m5', False)  # In-memory compatibility only.
     for key in ('run_id', 'target', 'fuzzer', 'model', 'start_ts', 'end_ts', 'commit', 'base_fuzzer', 'machine', 'seed_dir'):
@@ -182,11 +207,12 @@ def read_run(directory, gcov_report=None):
     except csv.Error:
         warnings.append('queue_times.tsv: malformed TSV')
     queue.sort(key=lambda row: row['mtime'])
-    log = read_log(root / 'agent/llm_calls.jsonl')
+    log = read_log(root / 'agent/llm_calls.jsonl', running=state == 'running')
     if not (meta.get('fuzzer') == 'afl' and log.state == 'missing'):
         warnings.extend(log.warnings)
     from .method_analysis import analyze_methods
-    metrics = summarize(log, meta.get('run_id'), meta.get('model'))
+    metrics = summarize(replace(log, state='partial') if invalid_identity else log,
+                        meta.get('run_id'), meta.get('model'))
     methods_analysis = analyze_methods(log, duration if state == 'completed' else None,
                                        bool(metrics and metrics['cost_usd'] is not None))
     if metrics and metrics['cost_reason']:
@@ -197,7 +223,7 @@ def read_run(directory, gcov_report=None):
     automatic = root.with_name(root.name + '-coverage') / 'gcovr-summary.json'
     candidate = Path(gcov_report) if gcov_report is not None else automatic
     if gcov_report is not None or candidate.parent.exists():
-        p1 = read_p1(candidate, meta, warnings)
+        p1 = read_p1(candidate, meta, warnings, root)
         if p1 is not None and state != 'completed':
             warnings.append('P1 excluded from comparison: experiment is not completed')
             p1 = None
@@ -207,7 +233,7 @@ def read_run(directory, gcov_report=None):
     sidecar = root.parent / '.runner' / (root.name + '.json')
     runner = read_object(sidecar, warnings) if sidecar.exists() else {}
     preliminary = not root.name.isdigit() or int(root.name) == 0
-    return {'preliminary': preliminary, 'reproducibility': runner.get('reproducibility'), 'meta': meta, 'state': state, 'runner_status': runner_status, 'duration_sec': duration,
+    return {'synthetic': synthetic_run(root, meta), 'preliminary': preliminary, 'reproducibility': runner.get('reproducibility'), 'meta': meta, 'state': state, 'runner_status': runner_status, 'duration_sec': duration,
             'stats': stats, 'bitmap_percent': bitmap if bitmap is not None else (plot[-1]['bitmap_percent'] if plot else None),
             'plot': plot, 'queue': queue, 'log_state': log.state, 'metrics': metrics,
             'p1': p1, 'method_analysis': methods_analysis, 'warnings': warnings}

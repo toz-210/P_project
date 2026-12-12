@@ -3,10 +3,17 @@ from collections import defaultdict
 from statistics import mean, median
 from dataclasses import replace
 from .metrics import summarize
-from .log_reader import timestamp
+from .log_reader import timestamp, LogRead
+from .usage_analysis import usage_analysis
 
 
 def analyze_methods(log, duration_sec=None, pricing_allowed=True):
+    run_ids = {r['run_id'] for r in log.records}
+    if len(run_ids) > 1:
+        result = analyze_methods(LogRead([], [], 'partial'), pricing_allowed=False)
+        result['usage'] = usage_analysis(log, pricing_allowed=False)
+        result['limitations'] += ' Mixed run IDs: pooled method diagnostics suppressed; inspect usage.runs.'
+        return result
     rows = sorted(log.records, key=lambda r: timestamp(r['ts']))
     calls = [r for r in rows if r['decision'] == 'call']
     levels, roads = defaultdict(list), defaultdict(list)
@@ -32,7 +39,7 @@ def analyze_methods(log, duration_sec=None, pricing_allowed=True):
     dictionary = [r for r in rows if r['decision'] == 'dict']
     dict_solved = {r['roadblock'] for r in dictionary if r['result'] == 'solved'}
     called_roads = {r['roadblock'] for r in calls}
-    return {'dictionary': {'attempts': len(dictionary), 'recorded_solved': len(dict_solved),
+    return {'usage': usage_analysis(log, pricing_allowed), 'dictionary': {'attempts': len(dictionary), 'recorded_solved': len(dict_solved),
                            'solved_without_recorded_call': len(dict_solved - called_roads)},
             'deferred_called_fraction': sum(r['called'] for r in followups) / len(followups) if followups else None,
             'deferred_solved_fraction': sum(r['recorded_solved'] for r in followups) / len(followups) if followups else None,

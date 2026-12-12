@@ -26,7 +26,8 @@ def main():
     fixture = Path(__file__).resolve().parents[2] / 'eval/fixtures/results/jq/smart/01'
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        afl, broken, m5 = root/'afl', root/'broken', root/'m5'
+        # Keep the three copies in the fixture's numbered cohort, separate from pilots.
+        afl, broken, m5 = (root/name/'01' for name in ('afl', 'broken', 'm5'))
         for directory in (afl, broken, m5):
             shutil.copytree(fixture, directory)
         (afl/'agent/llm_calls.jsonl').unlink()
@@ -40,8 +41,8 @@ def main():
         m5_meta = json.loads((m5/'run_meta.json').read_text())
         m5_meta['methods']['m5'] = True
         (m5/'run_meta.json').write_text(json.dumps(m5_meta))
-        (root/'.runner').mkdir()
-        (root/'.runner/m5.json').write_text(json.dumps({'status':'failed','rep':1}))
+        (m5.parent/'.runner').mkdir()
+        (m5.parent/'.runner/01.json').write_text(json.dumps({'status':'failed','rep':1}))
         server = ThreadingHTTPServer(('127.0.0.1',0), partial(Handler, runs=[fixture,afl,broken,root/'missing',m5]))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -60,6 +61,9 @@ def main():
                     page.screenshot(path=str(args.screenshots/'overview.png'),full_page=True)
                 page.get_by_role('link',name='LLM Analytics').click()
                 expect(page.locator('h1')).to_have_text('Inside the model activity')
+                expect(page.locator('#run-context')).to_contain_text('SYNTHETIC FIXTURE')
+                expect(page.locator('#content')).to_contain_text('Top 10% / 20% roadblocks token share')
+                expect(page.locator('#content')).to_contain_text('No recorded solution: tokens / API cost')
                 expect(page.locator('.kpi-value')).to_have_text(['2','4','4','1','1'])
                 if args.screenshots:
                     page.screenshot(path=str(args.screenshots/'analytics.png'),full_page=True)

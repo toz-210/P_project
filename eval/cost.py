@@ -124,6 +124,31 @@ def print_report(report):
         print(note)
 
 
+def print_usage_report(usage):
+    print('Supplementary usage: ' + usage['state'] + '; readable records only')
+    for run in usage['runs']:
+        print('Run: ' + run['run_id'])
+        for r in run['roadblocks']:
+            print(f"  {r['roadblock']}: calls={r['calls']}, input={r['tokens']['input']}, "
+                  f"output={r['tokens']['output']}, total={r['tokens']['total']}, "
+                  f"API cost={format_value(r['cost_usd'], True)}, recorded_solved={r['recorded_solved']}")
+        for name in ('top_5', 'top_10', 'top_10_percent', 'top_20_percent'):
+            item = run['concentration'][name]
+            print(f"  {name}: {item['count']} roadblocks, token share={format_value(item['token_share'])}")
+        for label, item in run['roadblock_outcomes'].items():
+            print(f"  Roadblock outcome {label}: tokens={item['tokens']['total']}, API cost={format_value(item['cost_usd'], True)}")
+        print(f"  Error-call subset (overlaps outcomes): API cost={format_value(run['error_calls']['cost_usd'], True)}")
+        print(f"  Unpriced readable calls={run['unpriced_calls']}, tokens={run['unpriced_tokens']}")
+        for label, item in run['levels'].items():
+            print(f"  Context {label}: calls={item['calls']}, input={item['tokens']['input']}, "
+                  f"output={item['tokens']['output']}, API cost={format_value(item['cost_usd'], True)}")
+    print('Rejected record count: ' + str(usage['rejected_records']))
+    for run_id, diagnostic in usage['rejected_missing_context_calls_by_run'].items():
+        print(f"  Rejected calls missing only context for {run_id}: {json.dumps(diagnostic)}")
+    for note in usage['limitations']:
+        print(note)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path, help='Path to llm_calls.jsonl')
@@ -141,7 +166,8 @@ def main(argv=None):
         print(json.dumps(report, indent=2, allow_nan=False))
     else:
         print_report(report)
-        print("Supplementary method analysis: " + json.dumps(report["method_analysis"]))
+        print_usage_report(report["method_analysis"]["usage"])
+        print("Supplementary method analysis: " + json.dumps({k:v for k,v in report["method_analysis"].items() if k != "usage"}))
         if args.exclude_first_sec is not None:
             print("Supplementary exclusion (official full result unchanged): " + json.dumps(report["auxiliary_exclusion"]))
     return 0 if report['valid'] else 1

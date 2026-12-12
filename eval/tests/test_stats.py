@@ -173,6 +173,9 @@ class ArtifactsTest(unittest.TestCase):
         report = self.analyze()
         pair = next(c for c in report['comparisons'] if c['second'].startswith('hyllfuzz'))
         self.assertEqual([g['status'] for g in pair['goals'].values()], ['met', 'met'])
+        self.assertAlmostEqual(pair['relative_means']['C1_usd']['reduction_percent'], 30)
+        self.assertAlmostEqual(pair['relative_means']['total_tokens']['reduction_percent'], 30)
+        self.assertEqual(pair['relative_means']['P1_branches']['retention_percent'], 95)
         self.assertEqual(pair['metrics']['C1_usd']['p_two_sided'], 1/3)
         self.assertEqual(pair['metrics']['C1_usd']['favors'], 'first')
         self.assertEqual(pair['metrics']['P1_branches']['favors'], 'second')
@@ -209,6 +212,18 @@ class ArtifactsTest(unittest.TestCase):
             run = self.load(path)
             self.assertIsNone(run['values']['C1_usd'])
             self.assertIsNone(run['values']['P1_branches'])
+
+    def test_malformed_sidecars_excluded_without_losing_other_runs(self):
+        for rep, update in enumerate([{'launcher_exit_code': False}, {'reproducibility': None},
+                                      {'reproducibility': {'explicit_parameters': []}}], 1):
+            path = self.make_run(rep=rep)
+            self.change_json(path.parent / '.runner' / f'{path.name}.json', **update)
+            run = self.load(path)
+            self.assertTrue(run['errors'])
+            self.assertIsNone(run['values']['C1_usd'])
+        valid = self.make_run(rep=4)
+        self.assertEqual(self.load(valid)['values']['C1_usd'], 1)
+        self.assertEqual(len(self.analyze()['runs']), 4)
 
     def test_missing_sidecar_is_reported_but_completed_meta_is_usable(self):
         path = self.make_run()
@@ -290,6 +305,25 @@ class ArtifactsTest(unittest.TestCase):
         path = self.make_run(rep=4)
         self.change_json(path.with_name('04-coverage') / 'measurement.json', run_id='wrong')
         self.assertIsNone(self.load(path)['values']['P1_branches'])
+
+    def test_denominator_or_queue_mismatch_suppresses_only_p1_in_b3_and_b6(self):
+        from eval.run_data import read_run
+        for rep, update in enumerate([{'baseline_branch_total': 199}, {'queue_times_sha256': 'wrong'}], 1):
+            path = self.make_run(rep=rep)
+            (path / 'queue_times.tsv').write_text('name\tmtime\n')
+            self.change_json(path.with_name(path.name + '-coverage') / 'measurement.json', **update)
+            run = self.load(path)
+            self.assertIsNone(run['values']['P1_branches'])
+            self.assertEqual(run['values']['C1_usd'], 1)
+            self.assertIsNone(read_run(path)['p1'])
+
+    def test_bad_model_type_does_not_abort_analysis(self):
+        bad = self.make_run()
+        self.change_json(bad / 'run_meta.json', model=[])
+        self.make_run(rep=2)
+        report = self.analyze()
+        self.assertTrue(report['runs'][0]['errors'])
+        self.assertEqual(report['cohorts'][0]['groups'][0]['metrics']['C1_usd']['n'], 1)
 
     def test_b4_corrupt_csv_and_non_cumulative_rows(self):
         for rep, replacement in enumerate(('false,false', 'true,true'), 1):

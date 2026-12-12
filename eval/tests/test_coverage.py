@@ -56,6 +56,8 @@ profile = build / 'target.gcda'
 seeds = json.loads(profile.read_text())['seeds'] if profile.exists() else []
 covered, total = len(set(seeds)), 10
 mode = os.environ.get('REPORT_MODE', '')
+if mode == 'valid-zero':
+    covered = 0
 if mode == 'failure' and seeds:
     sys.exit(3)
 if mode == 'timeout' and seeds:
@@ -96,6 +98,21 @@ GCOVR = os.environ.get('B4_TEST_GCOVR') or shutil.which('gcovr')
 
 
 class InputsTest(unittest.TestCase):
+    def test_duplicate_json_counts_are_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'summary.json'
+            path.write_text('{"branch_covered": 1, "branch_covered": 0}')
+            with self.assertRaisesRegex(coverage.MeasurementError, 'duplicate JSON field'):
+                coverage.read_json(path)
+
+    def test_invalid_profile_binary_is_a_cli_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'profile.json'
+            path.write_text('{"target": "jq", "binary": 42}')
+            with self.assertRaises(SystemExit) as caught:
+                coverage.options(['run', 'build', '--target-config', str(path)])
+            self.assertEqual(caught.exception.code, 2)
+
     def test_epoch_preserves_nanoseconds_and_timezone(self):
         self.assertEqual(coverage.epoch('2026-12-02T12:00:00.123456789+09:00'),
                          Decimal('1796180400.123456789'))
@@ -246,6 +263,22 @@ class InputErrorsTest(FixtureBase):
 
 @unittest.skipUnless(ISOLATION, 'Linux bubblewrap isolation is unavailable')
 class ReplayTest(FixtureBase):
+    def test_valid_zero_is_not_measurement_failure(self):
+        result = self.call(REPORT_MODE='valid-zero')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads((self.destination / 'gcovr-summary.json').read_text())
+        self.assertEqual((report['branch_covered'], report['branch_total']), (0, 10))
+        self.assertEqual(self.manifest()['status'], 'complete')
+
+    def test_duplicate_seed_contents_do_not_duplicate_coverage(self):
+        self.set_seeds([('a', 'A', '1796180401'), ('b', 'A', '1796180402')])
+        result = self.call()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads((self.destination / 'gcovr-summary.json').read_text())
+        self.assertEqual(report['branch_covered'], 1)
+        self.assertEqual(len(self.manifest()['seeds']), 2)
+        self.assertEqual(self.manifest()['seeds'][0]['sha256'], self.manifest()['seeds'][1]['sha256'])
+
     def test_cumulative_csv_final_json_and_originals(self):
         before = {str(p): (p.read_bytes(), p.stat().st_mtime_ns) for p in [self.build / 'target.gcda', self.build / 'target.gcno', self.queue / 'a', self.out / 'queue_times.tsv']}
         result = self.call()

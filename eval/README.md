@@ -186,3 +186,17 @@ a timeout/CLI failure with `sonnet` produce mixed model strings and disable C1.
 Even a zero-token error cannot establish alias equivalence. A must verify the
 actual resolved model, error-path identification and the evaluation rate before
 real experiments. B must not silently rename recorded models or invent pricing.
+
+## Run-scoped analysis update (2026-12-12)
+
+See [the reliability review](RELIABILITY_REVIEW.md) for current B1–B6 behavior,
+assumptions, verification and remaining limits. The earlier handoff sections
+describe their original scope.
+
+```sh
+python3 -m eval.cost eval/fixtures/results/jq/smart/01/agent/llm_calls.jsonl --exclude-first-sec 90 --json
+```
+
+Read `metrics` for official totals, `auxiliary_exclusion.metrics` for the inclusive
+call-end cutoff and `method_analysis.usage.runs` for the full-run diagnostic
+breakdown. Keep the source directory with each result because run IDs can recur.

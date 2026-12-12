@@ -68,6 +68,22 @@ function overview(run) {
   const tokens=panel('Cumulative token usage','Cache tokens are already included in the input total',chart(m?.cumulative,'tokens','Cumulative tokens',{color:'var(--blue)',compact:true,duration:run.duration_sec,step:true}),`<div class="chart-meta"><span><i class="chart-key blue"></i>Total tokens</span></div>`);
   return `<div class="kpi-grid">${cards}</div>${coverage}<div class="notice">AFL bitmap coverage is a live fuzzer indicator, not gcovr branch coverage (P1). Recorded calls can appear late while their outcomes are being resolved.</div><div class="two-col equal">${calls}${tokens}</div><div class="two-col">${panel('Call outcomes','What happened after the model was called',outcomes(m))}${panel('Experiment configuration','Conditions recorded by the experiment runner',metadata(run))}</div>`;
 }
+function usagePanel(run) {
+  const report=run.method_analysis?.usage;
+  const u=report?.runs.length===1?report.runs[0]:null;
+  if(!u) return panel('Usage reliability','Run-scoped usage',empty('No comparable run','Missing data or mixed run IDs; no roadblocks are pooled.'),'','full');
+  const pct=v=>v==null?'No data':(100*v).toFixed(1)+'%';
+  const top=u.concentration;
+  const summary=row('Top 5 / 10 roadblocks token share',`${pct(top.top_5.token_share)} / ${pct(top.top_10.token_share)}`)+
+    row('Top 10% / 20% roadblocks token share',`${pct(top.top_10_percent.token_share)} / ${pct(top.top_20_percent.token_share)}`)+
+    row('No recorded solution: tokens / API cost',`${fmt(u.roadblock_outcomes.no_recorded_solution.tokens.total)} / ${money(u.roadblock_outcomes.no_recorded_solution.cost_usd)}`)+
+    row('Error-call subset API cost (overlaps outcomes)',money(u.error_calls.cost_usd))+
+    row('Unpriced readable calls / tokens',`${fmt(u.unpriced_calls)} / ${fmt(u.unpriced_tokens)}`);
+  const levels=`<div class="table-wrap"><table><thead><tr><th>Context</th><th>Calls</th><th>Input</th><th>Output</th><th>API cost</th></tr></thead><tbody>${Object.entries(u.levels).map(([k,v])=>`<tr><td>${escapeHtml(k==='null'?'Unknown / disabled':k)}</td><td>${fmt(v.calls)}</td><td>${fmt(v.tokens.input)}</td><td>${fmt(v.tokens.output)}</td><td>${money(v.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
+  return panel('Token concentration and recorded outcomes','Supplementary analysis · '+report.state,summary+levels+
+    '<p class="subtle-note">Readable records only. Top fractions round up. Recorded solved means AFL acceptance, not proven target-branch success. Error costs overlap outcome costs; do not add them. Call-end order is not invocation order.</p>','','full');
+}
+
 function analytics(run) {
   const m=run.metrics;
   const cards=kpi('SOLVED',fmt(m?.results.solved),'Calls accepted by AFL','✓',true)+kpi('UNSOLVED',fmt(m?.results.unsolved),'No acceptance within the result window','−')+kpi('ERROR',fmt(m?.results.error),'Included in calls and token totals','!')+kpi('SKIP',fmt(m?.skip),'Retry-limit decisions','↷')+kpi('DEFER',fmt(m?.defer),'Deferred, not excluded','»');
@@ -79,15 +95,15 @@ function analytics(run) {
     table=`<div class="table-wrap"><table><thead><tr><th>Roadblock</th><th>Calls</th><th>Solved calls</th><th>Errors</th><th>Total tokens</th></tr></thead><tbody>${Object.entries(m.roadblocks).sort((a,b)=>b[1].calls-a[1].calls).map(([name,r])=>`<tr><td class="mono">${escapeHtml(name)}</td><td>${fmt(r.calls)}</td><td class="outcome-solved">${fmt(r.solved)}</td><td class="outcome-error">${fmt(r.errors)}</td><td>${fmt(r.tokens)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   const ma=run.method_analysis;
-  const methodPanel=ma?panel('Method Analytics','Recorded outcomes; not independent causal effects',row('Dictionary attempts',fmt(ma.dictionary.attempts))+row('Dictionary solved without recorded call',fmt(ma.dictionary.solved_without_recorded_call))+row('Deferred roadblocks',fmt(ma.deferred_roadblocks))+row('Later called',fmt(ma.deferred_called))+row('Later recorded solved',fmt(ma.deferred_recorded_solved))+row('No later call in available log',fmt(ma.not_called_in_available_log))+row('Mean / median input tokens',`${fmt(ma.input_mean)} / ${fmt(ma.input_median)}`)+row('Mean / median output tokens',`${fmt(ma.output_mean)} / ${fmt(ma.output_median)}`)+Object.entries(ma.context_levels).map(([level,v])=>row('Level '+level+' calls / tokens / recorded solved rate',`${fmt(v.calls)} / ${fmt(v.tokens)} / ${fmt(v.recorded_solved_rate)}`)).join('')+`<p class="subtle-note">${escapeHtml(ma.limitations)}</p>`,'','full'):'';
+  const methodPanel=ma?.usage?.runs.length===1?panel('Method Analytics','Recorded outcomes; not independent causal effects',row('Dictionary attempts',fmt(ma.dictionary.attempts))+row('Dictionary solved without recorded call',fmt(ma.dictionary.solved_without_recorded_call))+row('Deferred roadblocks',fmt(ma.deferred_roadblocks))+row('Later called',fmt(ma.deferred_called))+row('Later recorded solved',fmt(ma.deferred_recorded_solved))+row('No later call in available log',fmt(ma.not_called_in_available_log))+row('Mean / median input tokens',`${fmt(ma.input_mean)} / ${fmt(ma.input_median)}`)+row('Mean / median output tokens',`${fmt(ma.output_mean)} / ${fmt(ma.output_median)}`)+Object.entries(ma.context_levels).map(([level,v])=>row('Level '+level+' calls / tokens / recorded solved rate',`${fmt(v.calls)} / ${fmt(v.tokens)} / ${fmt(v.recorded_solved_rate)}`)).join('')+`<p class="subtle-note">${escapeHtml(ma.limitations)}</p>`,'','full'):'';
   const latency=panel('Call latency','Response or failure latency per call · Seconds',chart(m?.latency,'seconds','Call latency',{color:'var(--purple)',duration:run.duration_sec}),badge(`${fmt(m?.wait_sec)}s total wait`,'neutral'),'full');
-  return `<div class="kpi-grid">${cards}</div><div class="two-col equal">${panel('Token composition','Disjoint token categories used in the cost formula',tokenBody)}${panel('Context levels','Model calls by context expansion level',levelBody)}</div>${methodPanel}${latency}${panel('Roadblock activity','All calls counted, including failures and retries',table,'','full')}<div class="notice">The log records error outcomes without an error-type field. Timeout, rate-limit and format-error breakdowns cannot be inferred reliably.</div>`;
+  return `<div class="kpi-grid">${cards}</div><div class="two-col equal">${panel('Token composition','Disjoint token categories used in the cost formula',tokenBody)}${panel('Context levels','Model calls by context expansion level',levelBody)}</div>${methodPanel}${usagePanel(run)}${latency}${panel('Roadblock activity','All calls counted, including failures and retries',table,'','full')}<div class="notice">The log records error outcomes without an error-type field. Timeout, rate-limit and format-error breakdowns cannot be inferred reliably.</div>`;
 }
 const methodKey = run => run.meta.methods && typeof run.meta.methods==='object' ? ['m1','m2','m3','m4','m5'].filter(m=>run.meta.methods[m]===true).join(', ') || 'none' : 'unknown';
 function comparison() {
   const selected=runs.find(r=>r.key===activeKey)||runs[0];
   const target=selected?.meta.target;
-  const conditionKey=r=>JSON.stringify(['target','duration_sec','seed_dir','commit','machine','cores','base_fuzzer'].map(k=>r.meta[k]??null).concat([r.preliminary, r.reproducibility?.explicit_parameters??null]));
+  const conditionKey=r=>JSON.stringify(['target','duration_sec','seed_dir','commit','machine','cores','base_fuzzer'].map(k=>r.meta[k]??null).concat([r.synthetic,r.preliminary, r.reproducibility?.explicit_parameters??null]));
   const relevant=runs.filter(r=>r.meta.target===target && conditionKey(r)===conditionKey(selected));
   const smartMethods=[...new Set(relevant.filter(r=>r.meta.fuzzer==='smart').map(methodKey))].sort();
   const cards=[['afl',null],['hyllfuzz',null],...(smartMethods.length?smartMethods:['unknown']).map(m=>['smart',m])].map(([fuzzer,methods])=> {
@@ -112,7 +128,7 @@ function render() {
   $('#page-title').textContent=page[1];$('#page-subtitle').textContent=page[2];$('#breadcrumb').textContent=page[0];
   document.title=`${page[0]} · HyLL Observatory`;
   document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('active',a.dataset.page===currentPage);if(a.dataset.page===currentPage)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-  const fixture=String(run.meta.machine||'').startsWith('fixture:');
+  const fixture=run.synthetic;
   $('#run-context').innerHTML=badge(run.state==='completed'?'● Completed':`◷ ${run.state}`,'neutral')+badge(run.runner_status==='absent'?'No B5 status':`B5: ${run.runner_status}`,'neutral')+`<span><strong>${escapeHtml(run.meta.target||'No target')}</strong> / ${escapeHtml(run.meta.fuzzer||'No fuzzer')}</span><span class="context-sep"></span><span>Run <strong>${escapeHtml(run.label)}</strong></span><span class="context-sep"></span><span>${escapeHtml(run.meta.start_ts||'Start time unavailable')}</span>`+(fixture?badge('SYNTHETIC FIXTURE','amber'):'')+(run.log_state==='partial'?badge('PARTIAL LOG','amber'):'');
   charts=[];
   $('#content').innerHTML=currentPage==='overview'?overview(run):currentPage==='analytics'?analytics(run):comparison();

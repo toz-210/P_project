@@ -5,7 +5,6 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 import csv
 from decimal import Decimal, InvalidOperation
-from hashlib import sha256
 from html import escape
 from itertools import combinations
 import json
@@ -19,7 +18,7 @@ if __package__ in (None, ''):
 
 from eval.log_reader import LogRead, number, read_log, timestamp
 from eval.metrics import PRICE_DATE, summarize
-from eval.run_data import read_object, time_value
+from eval.run_data import check_measurement_origin, read_object, synthetic_run, time_value
 
 FUZZERS = ('afl', 'hyllfuzz', 'smart')
 METHODS = ('m1', 'm2', 'm3', 'm4', 'm5')
@@ -98,6 +97,20 @@ def assess(smart, baseline, metric, compatible=True):
                 reason='Descriptive mean-ratio criterion; not an equivalence or noninferiority test.')
 
 
+def relative_summary(first, baseline, compatible=True):
+    """Descriptive ratios of independent-run means, not an equivalence test."""
+    result = {'n_first': len(first), 'n_baseline': len(baseline), 'ratio': None,
+              'reduction_percent': None, 'retention_percent': None}
+    if not compatible or min(len(first), len(baseline)) < 2:
+        return dict(result, reason='Comparable groups with at least two valid runs each required.')
+    b = mean(baseline)
+    if b <= 0:
+        return dict(result, reason='Positive baseline mean required; zero baseline is not a saving.')
+    ratio = mean(first) / b
+    return dict(result, ratio=ratio, reduction_percent=100 * (1 - ratio),
+                retention_percent=100 * ratio)
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
@@ -120,13 +133,11 @@ def b4_data(folder, run):
     require(manifest.get('status') == 'complete' and not manifest.get('errors'), 'B4 measurement is not complete')
     require(manifest.get('run_id') == meta['run_id'], 'B4 run_id mismatch')
     require(time_value(manifest.get('start_ts')) == run['start'], 'B4 start_ts mismatch')
-    tsv = Path(run['path']) / 'queue_times.tsv'
-    if tsv.exists() and manifest.get('queue_times_sha256'):
-        require(sha256(tsv.read_bytes()).hexdigest() == manifest['queue_times_sha256'], 'B4 queue timestamp digest mismatch')
     final = obj(folder / 'gcovr-summary.json')
     covered, total = final.get('branch_covered'), final.get('branch_total')
     require(final.get('gcovr/summary_format_version') is not None and type(covered) is int
             and type(total) is int and 0 <= covered <= total and total > 0, 'Invalid gcovr summary counts')
+    check_measurement_origin(manifest, total, Path(run['path']))
     require(number(final.get('branch_percent')) and abs(final['branch_percent'] - 100 * covered / total) <= .11,
             'Invalid gcovr summary percentage')
     curve, rows = [], []
@@ -209,8 +220,7 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
             require(abs(run['duration'] - meta['duration_sec']) <= duration_tolerance_sec, 'Actual duration outside explicit tolerance')
             run['conditions']['actual_duration_sec'] = meta['duration_sec']
             run['warnings'].append('Explicit duration tolerance applied; actual duration remains in run.duration')
-        synthetic = meta.get('synthetic') is True or 'fixtures' in path.parts or any(
-            word in str(meta.get(key, '')).lower() for key in ('machine', 'seed_dir') for word in ('fixture', 'synthetic'))
+        synthetic = synthetic_run(path, meta)
         run['synthetic'] = synthetic
         require(not synthetic or demo, 'Synthetic fixture excluded; use --demo for explicitly labeled analysis')
         if synthetic:
@@ -218,9 +228,15 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None):
         status_path = path.parent / '.runner' / f'{path.name}.json'
         if status_path.exists():
             status = obj(status_path)
-            run['conditions']['runner_parameters'] = status.get('reproducibility', {}).get('explicit_parameters', {})
+            provenance = status.get('reproducibility', {})
+            require(isinstance(provenance, dict), 'Invalid B5 reproducibility metadata')
+            params = provenance.get('explicit_parameters', {})
+            require(isinstance(params, dict) and all(v is None or isinstance(v, str) for v in params.values()),
+                    'Invalid B5 parameter metadata')
+            run['conditions']['runner_parameters'] = params
             require(status.get('status') == 'succeeded' and type(status.get('exit_code')) is int
-                    and status['exit_code'] == 0 and status.get('launcher_exit_code') == 0
+                    and status['exit_code'] == 0 and type(status.get('launcher_exit_code')) is int
+                    and status['launcher_exit_code'] == 0 and type(status.get('rep')) is int
                     and status.get('rep') == meta['rep'] and time_value(status.get('ended_at')) is not None,
                     'B5 run failed, unfinished or mismatched')
         else:
@@ -337,7 +353,8 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None):
     for key, values in condition_values.items():
         if len(values) > 1:
             warnings.append(f'Condition mismatch: {key}; separate cohorts, no pooled means or cross-cohort tests.')
-    models = {r['meta'].get('model') for r in runs if r['meta'].get('fuzzer') in ('hyllfuzz', 'smart')}
+    models = {r['meta']['model'] for r in runs if isinstance(r['meta'].get('model'), str)
+              and r['meta'].get('fuzzer') in ('hyllfuzz', 'smart')}
     if len(models) > 1:
         warnings.append('Model mismatch: separate model groups; cross-model tests/criteria suppressed.')
     for run in runs:
@@ -379,13 +396,15 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None):
                            'model': a['model'], 'coverage_signature': None})
                       for a in groups if a['fuzzer'] == 'smart']
         for a, b in pairs:
-            comparison = {'cohort': cohort['id'], 'first': a['label'], 'second': b['label'], 'metrics': {}, 'goals': {}}
+            comparison = {'cohort': cohort['id'], 'first': a['label'], 'second': b['label'], 'metrics': {}, 'goals': {}, 'relative_means': {}}
             for metric in METRICS:
                 first = [r['values'][metric] for r in by_group[a['label']] if r['values'][metric] is not None]
                 second = [r['values'][metric] for r in by_group[b['label']] if r['values'][metric] is not None]
                 compatible = (a['fuzzer'] == 'afl' or b['fuzzer'] == 'afl' or a['model'] == b['model'])
                 if metric == 'P1_branches':
                     compatible = compatible and a['coverage_signature'] is not None and a['coverage_signature'] == b['coverage_signature']
+                if metric in ('C1_usd', 'total_tokens', 'P1_branches'):
+                    comparison['relative_means'][metric] = relative_summary(first, second, compatible)
                 comparison['metrics'][metric] = (mann_whitney(first, second, metric in ('P1_branches', 'P3_solved')) if compatible
                     else {'n_first': len(first), 'n_second': len(second), 'p_two_sided': None, 'a12': None,
                           'reason': 'Incompatible model or B4 measurement conditions'})
