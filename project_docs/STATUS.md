@@ -19,7 +19,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - **A ↔ B: 정우에게 보낼 것 정리**(12/12 밤, 메시지는 원영이 보냄)
   - 결과 압축본: 맥 `~/Desktop/results_1212.tar.gz`(8.6MB). 끝난 실행 19개: jq `afl` 01~05, jq `hyllfuzz` 01, MuJS `afl` 01~05, MuJS `hyllfuzz` 01~05, MuJS `smart` `c_m2`·`c_m2old`·`c_m3`. jq 기준선 02~05는 12/13 오전에 따로 묶음
   - 정우가 지금 병행할 것: 이 데이터로 B2(비용)·B6(통계·그래프)·B3(대시보드) 미리 돌리기. 정우의 도구는 원격 브랜치 `feat/eval-dashboard`, `feat/eval-coverage`, `feat/eval-runner`, `feat/eval-stats`에 있고 main 머지 전
-  - **급함: MuJS gcov 빌드가 없음**(12/8 기록). P1(gcovr 분기 커버리지) 없이는 95% 기준을 판정 못 함. 노트북 작업이라 원영과 정우 중 누가 할지 정할 것
+  - **gcov 빌드는 원영이 함**: 노트북에 MuJS·jq gcov 빌드와 정우의 `coverage.py`에 필요한 `bwrap`이 모두 없음(12/12 확인). P1(gcovr 분기 커버리지) 없이는 95% 기준을 판정 못 함. 실험에 영향이 없도록 12/13 jq 기준선과 `smart` 사이에 빌드(아래 실행 명령 2-1). 경로는 `/subjects/mujs-gcovr`, `/subjects/jq-gcovr`라고 정우에게 알림
   - `smart` 결과 전에 정할 것: C1의 캐시 쓰기 단가(양쪽 모두 일반 입력 단가), 방법 5의 반입 수 세는 법(호출 1번이 입력 여러 개를 넣음). 방법 5의 호출 간격 30초는 `run_meta.json`에 없고 `methods.m5: true`로 알 수 있음
   - **데모 화면 요청**: 정우의 대시보드(HyLL Observatory)에 일반인용 화면 추가. 기준선과 `smart`를 나란히 60배속 재생, 비용·경로 수·호출 수, 호출마다 "막힌 코드 → 생성 프로그램 → 새로 열린 경로" 카드. 보기 전용. 일정: 월요일 밤 대략 동작, 화요일 `smart` 결과 넣기, 수요일 녹화
   - 카드에는 인터페이스에 없는 `agent/llm_io/`, `agent/generators/`가 필요. 정우가 동의하면 **데모용 선택 입력**으로 `decisions.md`에 기록하고 정우 승인 후 머지(없으면 카드만 안 뜸)
@@ -70,6 +70,29 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
    cd ~/P_project && git pull --ff-only && git log --oneline -1
    python3 -m unittest discover hyllfuzz/agent/tests 2>&1 | tail -3
    ```
+2-1. gcov 빌드(약 10분, 실험이 없는 이 틈에만. 실험 중에는 빌드가 노트북 클럭과 디스크를 나눠 씀). 실험 폴더(`/subjects/mujs`, `/subjects/jq`)는 건드리지 않고 복사본에서만 빌드
+   ```bash
+   # bubblewrap (sudo 필요, CPU를 거의 안 써서 미리 해 둬도 됨)
+   sudo apt install -y bubblewrap
+   bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net true && echo bwrap-ok
+
+   # MuJS (benchmark/mujs/Dockerfile과 같은 플래그, debug 타깃이라 -O0)
+   cp -r /subjects/mujs /subjects/mujs-gcovr && cd /subjects/mujs-gcovr && rm -rf build build_afl
+   make CC="gcc -fprofile-arcs -ftest-coverage"
+   find . -name '*.gcno'                                   # 2개 이상
+   echo 'print(1+1)' > /tmp/gc.js && ./build/debug/mujs /tmp/gc.js   # 2
+   gcovr -r . --json-summary-pretty -o /tmp/gc.json && grep -m4 '"branch' /tmp/gc.json   # branch_covered > 0
+   find . -name '*.gcda' -delete && rm /tmp/gc.js /tmp/gc.json      # 시험 기록 지우기(꼭)
+
+   # jq (benchmark/jq/Dockerfile과 같은 방법, 정우 도구의 기본 경로)
+   cp -r /subjects/jq /subjects/jq-gcovr && cd /subjects/jq-gcovr && git clean -fdxq 2>/dev/null
+   autoreconf -fi && CC="gcc -fprofile-arcs -ftest-coverage" CXX="g++ -fprofile-arcs -ftest-coverage" ./configure --disable-shared --disable-maintainer-mode && make -j8
+   mkdir -p /subjects/bins/gcovr && cp jq /subjects/bins/gcovr/
+   echo '{"a":1}' > /tmp/j.json && ./jq . /tmp/j.json && rm /tmp/j.json
+   find . -name '*.gcda' -delete
+   cd ~/P_project
+   ```
+   P1 측정(`eval/coverage.py`, 정우 브랜치 `feat/eval-coverage`)은 큐 전체를 다시 실행하므로 실험이 모두 끝난 뒤에. MuJS는 `--binary /subjects/mujs-gcovr/build/debug/mujs --args '@@'`
 3. 실행(둘 중 하나)
    - 가. 추천: 5회 바로 시작
      ```bash
