@@ -197,6 +197,28 @@ class RunOneTest(unittest.TestCase):
         meta = self.load(out, "run_meta.json")
         self.assertEqual(meta["methods"], {"m1": False, "m2": True, "m3": True, "m4": False, "m5": False})
 
+    def test_calc_target_reads_stdin(self):
+        # the real scripts/targets/calc.env: calc takes its input on stdin,
+        # so afl-fuzz gets the binary with no arguments and no @@
+        root = self.tmp.name
+        subjects = os.path.join(root, "subjects")
+        for d in ("calc-afl", "calc-ori"):
+            os.makedirs(os.path.join(subjects, d))
+        open(os.path.join(subjects, "calc-afl", "calc"), "w").close()
+        hyll = os.path.join(root, "hyllfuzz")
+        os.makedirs(os.path.join(hyll, "agent", "AutoBug"), exist_ok=True)
+        open(os.path.join(hyll, "agent", "AutoBug", "calc.autotrace"), "w").close()
+        env = dict(self.env, TARGETS_DIR=os.path.join(REPO, "scripts", "targets"),
+                   SUBJECTS_DIR=subjects, HYLLFUZZ_DIR=hyll,
+                   TARGET_SEEDS=os.path.join(root, "seeds"))
+        out = os.path.join(self.results, "calc", "smart", "01")
+        proc = self.run_one("smart", "calc", out, "12", "--methods", "m5", env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        argv = self.load(out, "fake_afl_args.json")["argv"]
+        self.assertEqual(argv[-1], os.path.join(subjects, "calc-afl", "calc"))
+        self.assertNotIn("@@", argv)
+        self.assertEqual(self.load(out, "run_meta.json")["run_id"], "calc-smart-01")
+
     def test_fuzzer_that_stops_early_fails_but_keeps_output(self):
         out = self.out("afl")
         env = dict(self.env, FAKE_AFL_EXIT="1")

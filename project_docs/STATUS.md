@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-12 밤, Claude Code — 결과 압축본(`results_1212.tar.gz`) 준비, 정우와 정할 것·데모 화면 요청 정리. 12/13(일) 오전 `smart` MuJS 시작 대기. jq 기준선 2회차 실행 중
+마지막 갱신: 2026-12-13 오전, Claude Code — jq 기준선 5회 완료(08:42). 목표: 12/16 새벽까지 모든 수치. 노트북 준비(코드 받기, gcov·calc 빌드) 뒤 MuJS → jq → calc를 tmux 하나로 자동 연결
 
 ## 한 줄 요약
 
@@ -51,20 +51,29 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 
 **12/12 밤(2차) 기준 먼저 할 일**:
 
-1. jq 기준선 5회가 끝나면(**12/13(일) 오전 8시 40분쯤**, 12/12 12:42 시작 + 4시간 × 5) 노트북에서 `git pull`(이 브랜치) 후 MuJS `smart --methods m5` 1시간. 볼 것은 `design_generator.md` 7절 끝. 통과하면 `smart` MuJS 4시간 × 5회(12/13 10시 30분쯤 ~ 12/14 6시 30분쯤). 그 뒤는 아래 "calc 사례 연구" 순서(calc 빌드 확인 → calc 비교군별 1회 → jq `smart` 5회, 12/15 오후~저녁 종료). 한도는 12/14(월) 10:00 초기화
+1. **목표: 12/16 새벽까지 모든 수치(보고서·PPT는 12/16 제출)**. jq 기준선 5회는 12/13 08:42에 모두 `exit=0`으로 끝남
+   | 시각 | 노트북 | 사람 |
+   |---|---|---|
+   | 12/13 오전(약 1시간 15분) | 아래 실행 명령 1~2-2: 코드 받기·테스트, bwrap, gcov 빌드(MuJS, jq), calc 빌드와 크래시 재현 확인 | |
+   | 그 직후 | 아래 3번 명령으로 MuJS `smart` 5회 → jq `smart` 5회 → calc `hyllfuzz`·`smart`·`afl` 각 1회가 자동으로 이어짐(52시간) | 1회차 첫 1시간 확인, 데모 녹화. PPT 중 결과와 무관한 부분 |
+   | 12/14 06:00쯤 | MuJS 끝 | MuJS 결과를 정우에게 |
+   | 12/15 02:00쯤 | jq 끝 | 아침에 jq 결과 전달 |
+   | 12/15 14:00쯤 | calc 끝 → P1 측정(gcov, 정우 `coverage.py`) | calc 수치 추가 |
+   | 12/15 밤 ~ 12/16 새벽 | P1 측정 끝 | 정우 최종 그래프, 12/16 제출 |
+   - 위험: P1 측정 시간을 모름(실험 중에는 못 돌림). 방법 5 개정판이 실제로 처음 도는 것이라 1회차 첫 1시간 확인이 중요(문제면 tmux를 멈추고 고침). 한도는 12/14(월) 10:00 초기화
 2. 정우와: C1의 캐시 쓰기 단가(양쪽 모두 일반 입력 단가로), 방법 5의 반입 수 세는 법, `smart` 구성(`incidents.md` 8절). `smart` 결과를 보기 전에 정함
 3. 실행 중 LLM 생성 코드를 노트북에서 돌림(네트워크는 막지 않음, `design_generator.md` 3절). 원영이 괜찮은지 판단
 4. **calc 사례 연구(크래시)**: 지금까지 38개 실행 모두 `unique_crashes` 0(MuJS의 hang은 무한 루프 JavaScript라 버그 아님). 논문은 jq·MuJS에서 버그를 보고하지 않았고, 버그 7개는 cxxfilt 2·php 2·calc 3(24시간 × 10회). calc의 3개는 GitHub `lcn2/calc` 이슈 #174·#175·#176으로 보임(보고자 `mengrj`, 2025-12-23, 2.16.0.2 기준, 2.16.0.3에서 수정. 논문에 이슈 번호는 없어 추정)
    - #174 `4i ^ 3i ^ 3635.61`(`value.c` null 역참조), #176 `a=53I ^21 ; a--+ a ^a`(`zmath.c` memset 음수 크기), #175 여는 괄호 수천 개(스택 넘침, 개발자는 자원 문제로 봄). 셋 다 sanitizer 없는 일반 빌드에서 SIGSEGV
    - 저장소의 `benchmark/calc`는 v2.16.0.0. 0.0 → 0.2 사이에 `value.c`·`zmath.c`·`comfunc.c`·`qmath.c`는 그대로라 #174·#176은 남아 있을 것. `codegen.c`는 바뀌어 #175는 확인 필요
-   - 순서: (1) 12/14 MuJS `smart`가 끝난 틈에 calc를 Dockerfile대로 세 벌(AFL용, AutoTrace용 `-O0 -g`, gcov용) 빌드(약 40분, 실험 중 빌드 금지). 입력은 표준 입력(`calc < seed`), agent도 지원. `scripts/targets/calc.env` 필요 (2) 공개된 크래시 입력(`github.com/mengrj/calc-crash-seeds`의 seed-1, 2, 4)으로 AFL 빌드가 죽는지 확인. **확인용으로만 쓰고 시작 시드로 넣지 않음**(시드는 `benchmark/shared/seeds/calc` 하나) (3) AFL만 5분으로 속도 확인 (4) 통과하면 calc `afl`·`hyllfuzz`·`smart --methods m5` 각 4시간 1회(12시간) → jq `smart` 5회(20시간)
+   - 순서: (1) 12/13 오전 준비 시간에 calc를 Dockerfile대로 세 벌(AFL용, AutoTrace용 `-O0 -g`, gcov용) 빌드(아래 2-2, 실험 중 빌드 금지). 입력은 표준 입력(`calc < seed`), agent도 지원. `scripts/targets/calc.env`(인자 없음) 추가됨 (2) 공개된 크래시 입력(`github.com/mengrj/calc-crash-seeds`의 seed-1, 2, 4)으로 AFL 빌드가 죽는지 확인. **확인용으로만 쓰고 시작 시드로 넣지 않음**(시드는 `benchmark/shared/seeds/calc` 하나) (3) AFL만 5분으로 속도 확인 (4) 통과하면 자동 연결의 마지막에 calc `hyllfuzz`·`smart --methods m5`·`afl` 각 4시간 1회(12시간). 통과하지 못하면 calc 빌드가 없어 `run_one.sh`가 바로 끝나므로(종료 코드 2) 자동 연결은 그대로 둬도 됨
    - 비교군별 1회라 통계가 아닌 사례 연구(논문 RQ.5처럼). 볼 것: 버그별 처음 크래시 시각과 그때까지의 LLM 비용, 크래시 입력이 어느 이슈인지(스택 위치로 분류). 4시간 안에 0일 수 있으므로 발표 이야기를 크래시에 걸지 않음. 알려진 버그를 다시 찾은 것이라고 밝힘
    - calc를 대상으로 추가하는 것은 평가 구성 변경이라, 빌드 확인이 통과하면 `decisions.md`에 기록하고 정우에게 알림
 5. **ASan 재실행**: 끝난 실행의 큐와 hang 입력을 sanitizer 빌드(MuJS `make sanitize` → `build/sanitize/mujs`, calc는 같은 방식으로)로 다시 실행해, 죽지 않고 지나간 메모리 오류를 찾음. LLM 비용 없음, 실험 사이 틈이나 실험이 모두 끝난 뒤에. 0이어도 "sanitizer로 확인해도 0"이라는 근거가 됨
 
-**`smart` MuJS 실행 명령(노트북에서, jq 기준선이 끝난 뒤)**. 노트북은 12/12 기준 `9c8e3e8`이라 방법 5 개정이 없음. jq 실행 중에 `git pull`하면 돌고 있는 agent가 바뀐 파일을 읽을 수 있으므로 반드시 끝난 뒤에 받음.
+**실행 명령(노트북에서, jq 기준선이 끝난 뒤)**. 노트북은 12/13 오전 기준 `9c8e3e8`이라 방법 5 개정(`64f66f3`)과 `calc.env`가 없음. 반드시 `git pull` 후에 시작.
 
-MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 시험만으로는 볼 것이 적음. **추천은 5회를 바로 시작하고 1회차의 첫 1시간을 시험으로 보는 것**(이상하면 멈추고 고침).
+MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 시험만으로는 볼 것이 적음. **전체를 바로 시작하고 1회차의 첫 1시간을 시험으로 봄**(이상하면 `tmux kill-session -t main` 후 고침).
 
 1. jq가 끝났는지 확인
    ```bash
@@ -99,16 +108,28 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
    find . -name '*.gcda' -delete
    cd ~/P_project
    ```
-   P1 측정(`eval/coverage.py`, 정우 브랜치 `feat/eval-coverage`)은 큐 전체를 다시 실행하므로 실험이 모두 끝난 뒤에. MuJS는 `--binary /subjects/mujs-gcovr/build/debug/mujs --args '@@'`
-3. 실행(둘 중 하나)
-   - 가. 추천: 5회 바로 시작
-     ```bash
-     tmux new -d -s m5main 'cd ~/P_project && for i in 01 02 03 04 05; do SAVE_LLM_IO=1 scripts/run_one.sh smart mujs results/mujs/smart/m5_$i 14400 --methods m5; echo "mujs_smart_m5_$i exit=$? $(date)" >> ~/main.log; done'
-     ```
-   - 나. 1시간 시험만
-     ```bash
-     tmux new -d -s m5pilot 'cd ~/P_project && SAVE_LLM_IO=1 scripts/run_one.sh smart mujs results/mujs/smart/m5_pilot 3600 --methods m5; echo "mujs_smart_m5_pilot exit=$? $(date)" >> ~/main.log'
-     ```
+   P1 측정(`eval/coverage.py`, 정우 브랜치 `feat/eval-coverage`)은 큐 전체를 다시 실행하므로 실험이 모두 끝난 뒤에. MuJS는 `--binary /subjects/mujs-gcovr/build/debug/mujs --args '@@'`, calc는 `/subjects/calc-gcovr`(입력은 표준 입력)
+2-2. calc 빌드와 크래시 재현 확인(약 40분, `benchmark/calc/Dockerfile`과 같은 방법)
+   ```bash
+   cd /subjects && git clone https://github.com/lcn2/calc.git && cd calc && git checkout v2.16.0.0 \
+     && patch -p1 < ~/P_project/benchmark/calc/calc.patch && cd .. \
+     && cp -r calc calc-ori && cp -r calc calc-afl && cp -r calc calc-gcovr
+   cd /subjects/calc-afl && CCC="$HOME/P_project/hyllfuzz/afl-clang-fast" make target=Linux BLD_TYPE=calc-static-only
+   cd /subjects/calc-gcovr && CCC="gcc -fprofile-arcs -ftest-coverage" make target=Linux BLD_TYPE=calc-static-only
+   cd /subjects/calc-ori && CCC="gcc -O0 -g" make target=Linux BLD_TYPE=calc-static-only
+   cd ~/P_project/hyllfuzz/agent/AutoBug && ./AutoTrace instrument /subjects/calc-ori/calc   # calc.autotrace 생김
+   echo '435 / 4 + 6 - 3421' | /subjects/calc-afl/calc        # 정상 계산 결과
+
+   # 크래시 재현(확인용, 시작 시드로 쓰지 않음). 139 = SIGSEGV
+   mkdir -p /tmp/cs && cd /tmp/cs && for n in 1 2 4; do curl -sLO https://raw.githubusercontent.com/mengrj/calc-crash-seeds/master/seed-$n; done
+   for n in 1 2 4; do /subjects/calc-afl/calc < seed-$n > /dev/null 2>&1; echo "seed-$n exit=$?"; done
+   find /subjects/calc-gcovr -name '*.gcda' -delete; cd ~/P_project
+   ```
+   셋 중 하나라도 139면 통과. 모두 0이면 결과를 기록하고 calc는 빼도 됨(자동 연결은 그대로)
+3. 실행: 전체를 tmux 하나로 자동 연결(MuJS 20시간 → jq 20시간 → calc 12시간)
+   ```bash
+   tmux new -d -s main 'cd ~/P_project && for i in 01 02 03 04 05; do SAVE_LLM_IO=1 scripts/run_one.sh smart mujs results/mujs/smart/m5_$i 14400 --methods m5; echo "mujs_smart_m5_$i exit=$? $(date)" >> ~/main.log; done; for i in 01 02 03 04 05; do SAVE_LLM_IO=1 scripts/run_one.sh smart jq results/jq/smart/m5_$i 14400 --methods m5; echo "jq_smart_m5_$i exit=$? $(date)" >> ~/main.log; done; for g in hyllfuzz smart afl; do m=""; [ $g = smart ] && m="--methods m5"; SAVE_LLM_IO=1 scripts/run_one.sh $g calc results/calc/$g/01 14400 $m; echo "calc_${g}_01 exit=$? $(date)" >> ~/main.log; done'
+   ```
 4. 시작 확인: `pgrep -af run_one.sh; pgrep -a afl-fuzz`(둘 다 보여야 함)
 5. 1시간 뒤 확인(맥에서 SSH로 Claude Code가 볼 수 있음): `agent/generators/`에 프로그램이 저장되는지, agent 큐에 호출당 입력이 여러 개 들어가는지, 호출 사이가 30초 이상인지, 호출당 토큰이 오프라인 확인과 비슷한지(입력 약 3,300 / 출력 약 1,600), 1시간 경로·bitmap이 기준선 1시간(경로 약 2,000, bitmap 약 6.5%)보다 낮지 않은지, 생성 프로그램이 남긴 파일·프로세스가 없는지
 
