@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-13 11시, Claude Code — 본 실험 자동 연결 09:42 시작(tmux `main`), MuJS `smart` 1회차 1시간 확인 정상. 준비 과정, jq 기준선 결과, 최종 평가 배점 기록
+마지막 갱신: 2026-12-13 오후, Claude Code — 자체 점검 조치(PR #40, Draft), 보고서 재료(`report_material.md`), PR #39 설명 갱신, 실행 요약 도구
 
 ## 한 줄 요약
 
@@ -46,6 +46,14 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - **커밋 구분**: 실험에 쓴 커밋은 `f1f5e0a`(12/13 09:42부터의 본 실험 전부). 실험이 끝날 때까지(12/15 오후) 노트북에서는 `git pull`을 하지 않음. 코드 조치는 별도 브랜치에서 하고, 제출 커밋은 조치 뒤에 정함(`security_review.md` 첫 절)
 - **자체 취약점 점검 완료, 조치 선택 대기**(`project_docs/security_review.md`): 8개 항목 중 조치 필요는 생성 프로그램 격리(네트워크 차단 없음, 같은 사용자라 로그인 정보 파일을 읽을 수 있음, 손자 프로세스). 조치 후보 A1(bubblewrap 안에서 실행)~A4는 원영이 고름
 - **설치·실행 문서 초안**(`project_docs/install.md`): 빈 Ubuntu 22.04에서 jq `afl`·`smart` 5분까지. 깨끗한 환경에서 따라 해 보는 것은 실험이 끝난 뒤
+- **결과가 나오면 바로 볼 것**(`tools/run_summary.py`, A의 빠른 확인용. 공식 값은 정우의 도구). MuJS는 12/14 06시 이후 맥에서:
+  ```bash
+  rsync -a wonyo@100.79.183.103:P_project/results/mujs/smart/ ~/Desktop/results_main/mujs/smart/
+  python3 hyllfuzz/agent/tools/run_summary.py --at 60,120,240 ~/Desktop/m5_offline_eval/../results_1212/mujs/hyllfuzz/0? ~/Desktop/results_main/mujs/smart/m5_0?
+  ```
+  기준선 폴더는 결과 압축본(`~/Desktop/results_1212.tar.gz`)을 푼 곳으로 바꿈. 맥에서 확인한 값이 `incidents.md` 5-8절과 같음(경로, 호출, 토큰, `+cov`, p = 0.008)
+- **PR**: #39(`feat/fast-branch-check` → main, 본 실험 코드와 기록 전부, 설명을 12/13에 갱신, 정우 리뷰 대기), #40(격리 조치, #39 위, Draft, 노트북 확인 뒤 해제)
+- **보고서·발표 재료**(`project_docs/report_material.md`): 배점 항목별 사실·숫자·출처, 실패 결과 표, `[결과]` 자리. 발표 자료나 대본이 아님(중간 평가 감점 사유)
 - **최종 평가(12/17 발표, 제출 12/16)** 배점: 문제 정의·보완 15, 설계·구현 35, 검증·분석 30, 발표·수행 20. 새로 챙길 것
   - 설계·구현의 "자체 취약점 점검(입력 검증, 비밀값 관리 등) 수행과 조치": 우리 쪽 후보는 LLM이 쓴 생성 프로그램의 격리 실행(시간·메모리 제한, 네트워크는 안 막음), LLM 답 파싱(`ast.literal_eval`), 비밀값(실험 계정 로그인 정보가 저장소에 없는지), 로그에 남는 내용. 점검 결과와 조치를 문서로 남겨야 함
   - 설계·구현의 "클린 환경에서 설치·실행 재현, 설계·사용 문서": `experiment_machine.md` 2-1절과 `STATUS.md` 실행 명령을 바탕으로 처음부터 따라 할 수 있는 설치·실행 문서 필요

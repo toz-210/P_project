@@ -309,6 +309,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체, 전부 넣기(한 번만 판정·보상), 호출 간격 |
 | `test_roadblock_neighbors.py` | 방법 4 측정 도구 |
 | `test_llm_input_outcome.py` | LLM 입력 결과 측정 도구: 파일 이름 읽기, 세 갈래 분류, 토큰, `llm_io`로 방법 1 입력 빼기, 폴더가 없어도 계속 |
+| `test_run_summary.py` | 실행 요약 도구: 비용 계산식, 정확한 Mann-Whitney p와 Â12, 예시 데이터, 두 묶음 비교, 깨진 줄과 없는 폴더 |
 | `scripts/tests/test_run_one.py` | 비교군별 실행, 방법 전달, 종료 처리, `run_meta.json`, 오류 코드 |
 
 테스트에서는 AutoTrace 빌드와 `autobug` 대신 같은 방식으로 동작하는 작은 가짜 스크립트를 실제로 실행합니다. **실제 퍼저와 실제 LLM으로는 아직 한 번도 돌려 보지 않았습니다**(Linux 필요).
@@ -324,6 +325,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `python3 hyllfuzz/agent/tools/dict_upper_bound.py <out>` | 기준선 실행에서 방법 1이 대신할 수 있는 몫의 상한 |
 | `python3 hyllfuzz/agent/tools/roadblock_neighbors.py <out>` | 기준선 로그에서 줄줄이·나란히 막힘의 호출 비율(방법 4의 효과 상한) |
 | `python3 hyllfuzz/agent/tools/llm_input_outcome.py <out> --subject .. --source-dir .. --analyzer ..` | agent 큐의 LLM 입력을 `Prober`의 정밀 경로로 다시 실행해, 파일 이름의 목표 조건에서 덮이지 않은 분기를 탔는지로 정확한 성공 / 우연한 성공(`+cov` 반입) / 실패로 셈. 호출 수, 토큰, 정확한 성공 1건당 토큰. 기준선과 `smart`에 똑같이 씀. 실행 결과 폴더에는 쓰지 않음 |
+| `python3 hyllfuzz/agent/tools/run_summary.py <기준 실행들> <비교 실행들>` | 끝난 실행들을 부모 폴더별로 묶어 경로, bitmap(최종과 지정 분), 호출, 오류, 토큰, C1(두 가지 캐시 단가), `sync:agent`/`+cov`, 크래시를 표로. 두 묶음이면 평균 변화율, 정확한 Mann-Whitney p, Â12. A의 빠른 확인용이고 공식 값은 정우의 B2·B4·B6 |
 
 두 측정 도구는 `SAVE_LLM_IO=1 scripts/run_one.sh hyllfuzz jq <out> 3600`으로 기준선을 한 번 돌린 결과에 씁니다.
 
