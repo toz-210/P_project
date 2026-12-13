@@ -201,7 +201,7 @@ flowchart TD
 | `agent/roadblock_state.py` | 2 | roadblock마다 시도 수, 레벨, 결과 대기, skip 상태. `Attempt`가 호출 한 번의 결과를 받아 반영 |
 | `agent/input_probe.py` | 3 (1·5도 사용) | **후보 입력을 AutoTrace 빌드로 실행해 그 조건에서 어느 분기를 탔는지 읽는 공용 도구**(`run_input`), 방법 1·3이 쓰는 빠른 분기 확인(`Prober`), 방법 3의 판별 |
 | `agent/lookahead.py` | 4 | 조건 줄 다음부터 함수 끝까지 소스를 잘라 slice에 붙임 |
-| `agent/generator.py` | 5 | 프롬프트의 답 형식 교체, LLM이 쓴 생성 프로그램을 격리 실행, 만든 입력 전부 돌려주기(처음 방식: 하나 고르기) |
+| `agent/generator.py` | 5 | 프롬프트의 답 형식 교체, LLM이 쓴 생성 프로그램을 bubblewrap 안에서 격리 실행, 만든 입력 전부 돌려주기(처음 방식: 하나 고르기) |
 
 `input_probe.run_input`이 하는 일을 알아 두면 방법 1·3·5가 모두 이해됩니다.
 
@@ -282,6 +282,7 @@ flowchart TD
 | `LOOKAHEAD_LINES` | 30, 60, 120 | 방법 4가 붙이는 최대 줄 수(방법 2 레벨별, 꺼져 있으면 60) |
 | `GEN_INPUTS`, `GEN_CHECK_MAX` | 32, 16 | 방법 5 생성 입력 수, 처음 방식에서 직접 확인하는 수 |
 | `GEN_QUEUE_ALL` | 켬 | 방법 5에서 생성 입력 전부 넣기(`GEN_QUEUE_ALL=0`이면 하나만) |
+| `GEN_SANDBOX` | `bwrap` | 방법 5 생성 프로그램을 bubblewrap 안에서 실행(네트워크 없음, 홈·`/tmp` 가림). 없으면 실행하지 않고 `error`. `none`은 조치 전 방식으로 비교에만 씀(`security_review.md`) |
 | `MIN_CALL_INTERVAL_SEC` | 방법 5면 30, 아니면 0 | 정체 중 한 회차가 끝난 뒤 다음 회차까지 최소 간격(초) |
 | `GEN_TIMEOUT_SEC`, `GEN_MAX_INPUT_BYTES` | 20, 1 MiB | 방법 5 프로그램 시간 제한, 입력 크기 상한 |
 
@@ -309,6 +310,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체, 전부 넣기(한 번만 판정·보상), 호출 간격 |
 | `test_roadblock_neighbors.py` | 방법 4 측정 도구 |
 | `test_llm_input_outcome.py` | LLM 입력 결과 측정 도구: 파일 이름 읽기, 세 갈래 분류, 토큰, `llm_io`로 방법 1 입력 빼기, 폴더가 없어도 계속 |
+| `test_sandbox_equivalence.py` | 격리 전후 비교 도구: 판정 네 가지, 큐와 대조, bubblewrap이 없을 때 종료 코드 2(맥에서는 가짜 `bwrap`) |
 | `scripts/tests/test_run_one.py` | 비교군별 실행, 방법 전달, 종료 처리, `run_meta.json`, 오류 코드 |
 
 테스트에서는 AutoTrace 빌드와 `autobug` 대신 같은 방식으로 동작하는 작은 가짜 스크립트를 실제로 실행합니다. **실제 퍼저와 실제 LLM으로는 아직 한 번도 돌려 보지 않았습니다**(Linux 필요).
@@ -324,6 +326,7 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `python3 hyllfuzz/agent/tools/dict_upper_bound.py <out>` | 기준선 실행에서 방법 1이 대신할 수 있는 몫의 상한 |
 | `python3 hyllfuzz/agent/tools/roadblock_neighbors.py <out>` | 기준선 로그에서 줄줄이·나란히 막힘의 호출 비율(방법 4의 효과 상한) |
 | `python3 hyllfuzz/agent/tools/llm_input_outcome.py <out> --subject .. --source-dir .. --analyzer ..` | agent 큐의 LLM 입력을 `Prober`의 정밀 경로로 다시 실행해, 파일 이름의 목표 조건에서 덮이지 않은 분기를 탔는지로 정확한 성공 / 우연한 성공(`+cov` 반입) / 실패로 셈. 호출 수, 토큰, 정확한 성공 1건당 토큰. 기준선과 `smart`에 똑같이 씀. 실행 결과 폴더에는 쓰지 않음 |
+| `python3 hyllfuzz/agent/tools/sandbox_equivalence.py --queue <out>...` | 저장된 생성 프로그램을 조치 전 방식과 bubblewrap 방식으로 실행해 입력이 바이트 단위로 같은지 비교(`security_review.md` "조치 확인"). 실행 결과 폴더에는 쓰지 않음 |
 
 두 측정 도구는 `SAVE_LLM_IO=1 scripts/run_one.sh hyllfuzz jq <out> 3600`으로 기준선을 한 번 돌린 결과에 씁니다.
 

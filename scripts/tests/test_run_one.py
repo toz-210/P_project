@@ -262,6 +262,9 @@ class RunOneTest(unittest.TestCase):
             ("afl", "fake", self.out("x"), "ten"),
             ("afl", "fake", self.out("x"), "10", "--methods", "m1"),
             ("smart", "fake", self.out("x"), "10", "--methods", "m9"),
+            ("afl", "../targets/fake", self.out("x"), "10"),
+            ("afl", "Fake", self.out("x"), "10"),
+            ("afl", "", self.out("x"), "10"),
         ]
         for args in cases:
             with self.subTest(args=args):

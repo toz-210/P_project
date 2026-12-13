@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-13 11시, Claude Code — 본 실험 자동 연결 09:42 시작(tmux `main`), MuJS `smart` 1회차 1시간 확인 정상. 준비 과정, jq 기준선 결과, 최종 평가 배점 기록
+마지막 갱신: 2026-12-13 오후, Claude Code — 자체 취약점 점검의 조치 A1~A3을 브랜치 `fix/generator-sandbox`에 구현(노트북 반영은 실험 뒤), 격리 전후 비교 도구
 
 ## 한 줄 요약
 
@@ -44,7 +44,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
   `afl` 단독 5회(경로 882~998 평균 950, bitmap 5.62~5.63%)와 경로는 겹치고(평균 955), bitmap만 0.02~0.03%p 높음. jq에서는 여전히 LLM 효과가 작음
 - **오늘 준비(12/13 오전)**: 노트북 `git pull`(`f1f5e0a`), bubblewrap 0.6.1, gcov 빌드(MuJS `branch_covered` 0일 때 분모 6,090, jq), calc 세 벌과 `calc.autotrace`(50661/50661), calc 크래시 입력 seed-1·2·4 모두 `exit=139`, calc AFL 5분(`results/calc/afl/t00`: 초당 2,921회, 경로 1,176, hang 10, 크래시 0). jq gcov의 링크 오류와 calc 확인 명령의 `timeout`은 `experiment_machine.md` 2-1절. calc 대상 추가는 `decisions.md`에 기록할 것(재현 확인 통과)
 - **커밋 구분**: 실험에 쓴 커밋은 `f1f5e0a`(12/13 09:42부터의 본 실험 전부). 실험이 끝날 때까지(12/15 오후) 노트북에서는 `git pull`을 하지 않음. 코드 조치는 별도 브랜치에서 하고, 제출 커밋은 조치 뒤에 정함(`security_review.md` 첫 절)
-- **자체 취약점 점검 완료, 조치 선택 대기**(`project_docs/security_review.md`): 8개 항목 중 조치 필요는 생성 프로그램 격리(네트워크 차단 없음, 같은 사용자라 로그인 정보 파일을 읽을 수 있음, 손자 프로세스). 조치 후보 A1(bubblewrap 안에서 실행)~A4는 원영이 고름
+- **자체 취약점 점검 조치 구현, 노트북 확인 대기**(`project_docs/security_review.md`, 브랜치 `fix/generator-sandbox`): A1 생성 프로그램을 bubblewrap 안에서(네트워크 없음, 홈·`/tmp` 가림, 없으면 실행 안 함), A2 프로세스 그룹 전체 종료와 프로세스 수 제한, A3 `run_one.sh` 대상 이름 제한, A4 공개 전 경로 확인(문서). 맥 테스트 통과(agent 180개 중 Linux 전용 4개 건너뜀, `scripts` 13개). **실험이 끝난 뒤** 노트북에서 브랜치로 바꿔 테스트, `sandbox_equivalence.py --queue`로 저장된 생성 프로그램 전부 비교, 결과를 `security_review.md` "조치 확인" 표에. 본 실험은 조치 전 커밋 `f1f5e0a`(잔여 위험과 감수 이유는 같은 문서)
 - **설치·실행 문서 초안**(`project_docs/install.md`): 빈 Ubuntu 22.04에서 jq `afl`·`smart` 5분까지. 깨끗한 환경에서 따라 해 보는 것은 실험이 끝난 뒤
 - **최종 평가(12/17 발표, 제출 12/16)** 배점: 문제 정의·보완 15, 설계·구현 35, 검증·분석 30, 발표·수행 20. 새로 챙길 것
   - 설계·구현의 "자체 취약점 점검(입력 검증, 비밀값 관리 등) 수행과 조치": 우리 쪽 후보는 LLM이 쓴 생성 프로그램의 격리 실행(시간·메모리 제한, 네트워크는 안 막음), LLM 답 파싱(`ast.literal_eval`), 비밀값(실험 계정 로그인 정보가 저장소에 없는지), 로그에 남는 내용. 점검 결과와 조치를 문서로 남겨야 함
@@ -244,6 +244,12 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-13 오후 · Claude Code (자체 취약점 점검과 조치)
+- `security_review.md`(8개 항목, 근거 코드·테스트·판정)와 `install.md`(빈 Ubuntu 22.04에서 5분 실행까지, 아직 따라 해 보지 않음) 작성
+- 원영이 고른 A1~A3을 브랜치 `fix/generator-sandbox`에 구현: `generator.py`(bubblewrap, 프로세스 그룹, `RLIMIT_NPROC`), `GEN_SANDBOX`, `run_one.sh` 대상 이름. 테스트 12개 추가. 맥에는 bubblewrap이 없어 실제 격리 시험 4개는 노트북에서만 돔
+- 비교 도구 `tools/sandbox_equivalence.py`: 저장된 생성 프로그램을 조치 전 방식 두 번과 bubblewrap 한 번 실행해 입력을 바이트 단위로 비교, `--queue`로 실험의 실제 큐와도 대조. 맥에서는 가짜 `bwrap`으로만 확인
+- `decisions.md` 1줄, `design_generator.md` 3절, `code_guide.md`. 노트북은 실험이 끝날 때까지 그대로(`f1f5e0a`)
 
 ### 2026-12-13 오전 · Claude Code (본 실험 시작과 1시간 확인)
 - 원영이 노트북에서 준비(코드 받기, bubblewrap, gcov·calc 빌드, calc 크래시 재현)를 마치고 09:42에 자동 연결 시작. 남은 실행 13개(52시간)가 tmux 하나로 이어짐
