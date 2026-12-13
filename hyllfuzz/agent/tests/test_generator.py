@@ -43,6 +43,35 @@ def response(code):
     return "Here it is:\n```python\n" + code + "\n```\nDone."
 
 
+# Generator programs run under bubblewrap where it works (Linux with bwrap),
+# else as a plain subprocess, so the same tests cover both modes.
+BWRAP_WORKS = generator.sandbox_problem("bwrap") is None
+_saved_sandbox = globals.GEN_SANDBOX
+
+
+def setUpModule():
+    globals.GEN_SANDBOX = "bwrap" if BWRAP_WORKS else "none"
+
+
+def tearDownModule():
+    globals.GEN_SANDBOX = _saved_sandbox
+
+
+def gone(pid, wait=3.0):
+    """True once no process `pid` exists (a killed one is reaped by init)."""
+    import time
+    end = time.time() + wait
+    while time.time() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+        time.sleep(0.05)
+    return False
+
+
 class ProgramTest(unittest.TestCase):
     def test_extract_takes_the_block_that_defines_generate(self):
         text = "```\nprint(1)\n```\n```python\nimport os\ndef generate(rng):\n    return b'x'\n```"
@@ -89,6 +118,118 @@ class ProgramTest(unittest.TestCase):
         self.assertIsNone(generator.choose([], lambda d: True))
         with mock.patch.object(globals, "GEN_CHECK_MAX", 1):
             self.assertEqual(generator.choose([b"a", b"MAGIC"], lambda d: d == b"MAGIC"), b"a")
+
+
+class SandboxTest(unittest.TestCase):
+    """The isolation added after the self security review (security_review.md)."""
+
+    def setUp(self):
+        self.saved = list(generator._bwrap_problem)
+
+    def tearDown(self):
+        generator._bwrap_problem[:] = self.saved
+
+    def test_default_is_bwrap(self):
+        code = "import globals; print(globals.GEN_SANDBOX)"
+        agent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = {k: v for k, v in os.environ.items() if k != "GEN_SANDBOX"}
+        out = subprocess.run([sys.executable, "-c", code], cwd=agent_dir, env=env,
+                             capture_output=True, text=True, check=True)
+        self.assertEqual(out.stdout.strip(), "bwrap")
+
+    def test_without_bubblewrap_nothing_runs_and_an_error_is_logged(self):
+        generator._bwrap_problem.clear()
+        with mock.patch.object(generator.shutil, "which", return_value=None), \
+                self.assertLogs(level="ERROR") as logs:
+            self.assertEqual(generator.run_program("def generate(rng):\n    return b'x'",
+                                                   count=1, sandbox="bwrap"), [])
+        self.assertIn("Generator not run", "\n".join(logs.output))
+        self.assertIsNotNone(generator.sandbox_problem("bwrap"))
+
+    def test_unknown_mode_runs_nothing(self):
+        with self.assertLogs(level="ERROR"):
+            self.assertEqual(generator.run_program("def generate(rng):\n    return b'x'",
+                                                   count=1, sandbox="off"), [])
+        self.assertIsNone(generator.sandbox_problem("none"))
+
+    def test_bwrap_command_hides_home_and_tmp_and_unshares_everything(self):
+        with tempfile.TemporaryDirectory() as home:
+            with mock.patch("os.path.expanduser", return_value=home), \
+                    mock.patch.object(generator.sys, "prefix", os.path.join(home, "venv")):
+                cmd = generator.bwrap_command("/tmp/gen_x", "bwrap")
+            home = os.path.realpath(home)
+        self.assertEqual(cmd[:4], ["bwrap", "--ro-bind", "/", "/"])
+        pairs = list(zip(cmd, cmd[1:]))
+        for hidden in (home, "/tmp"):
+            self.assertIn(("--tmpfs", hidden), pairs)
+        venv = os.path.realpath(os.path.join(home, "venv"))
+        self.assertIn(("--ro-bind", venv), pairs)                 # the interpreter stays visible
+        bind = cmd.index("--bind")
+        self.assertEqual(cmd[bind + 1:bind + 3], ["/tmp/gen_x", "/tmp/gen_x"])
+        self.assertGreater(bind, cmd.index("/tmp", cmd.index("--tmpfs")))  # after hiding /tmp
+        for flag in ("--unshare-all", "--die-with-parent", "--new-session"):
+            self.assertIn(flag, cmd)
+        self.assertEqual(cmd[-1], "--")
+
+    def test_a_grandchild_is_killed_when_the_time_is_up(self):
+        code = ("import subprocess\n"
+                "def generate(rng):\n"
+                "    if getattr(generate, 'pid', 0):\n"
+                "        while True: pass\n"
+                "    generate.pid = subprocess.Popen(['/bin/sleep', '60'],\n"
+                "        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid\n"
+                "    return str(generate.pid).encode()\n")
+        with mock.patch.object(globals, "GEN_TIMEOUT_SEC", 2):
+            out = generator.run_program(code, count=2, sandbox="none")
+        self.assertEqual(len(out), 1)
+        self.assertTrue(gone(int(out[0])))
+
+    def test_a_background_child_is_killed_after_a_normal_exit(self):
+        code = ("import subprocess\n"
+                "def generate(rng):\n"
+                "    return str(subprocess.Popen(['/bin/sleep', '60'],\n"
+                "        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid).encode()\n")
+        out = generator.run_program(code, count=1, sandbox="none")
+        self.assertTrue(gone(int(out[0])))
+
+
+@unittest.skipUnless(BWRAP_WORKS, "needs Linux with a working bubblewrap")
+class BwrapTest(unittest.TestCase):
+    """What a generator program cannot do under bubblewrap."""
+
+    def run_one(self, body):
+        code = "import os, socket\ndef generate(rng):\n" + body
+        out = generator.run_program(code, count=1, sandbox="bwrap")
+        self.assertEqual(len(out), 1, "the program did not run")
+        return out[0]
+
+    def test_no_network(self):
+        self.assertEqual(self.run_one(
+            "    try:\n"
+            "        socket.create_connection(('1.1.1.1', 53), timeout=3)\n"
+            "        return b'open'\n"
+            "    except OSError:\n"
+            "        return b'blocked'\n"), b"blocked")
+
+    def test_home_and_tmp_files_are_not_visible(self):
+        with tempfile.NamedTemporaryFile(dir=os.path.expanduser("~"), prefix=".gen_test_") as h, \
+                tempfile.NamedTemporaryFile(dir="/tmp", prefix="gen_test_") as t:
+            self.assertEqual(self.run_one(
+                f"    return bytes([os.path.exists({h.name!r}), os.path.exists({t.name!r})])\n"),
+                b"\x00\x00")
+
+    def test_writes_outside_the_work_dir_do_not_reach_the_disk(self):
+        target = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gen_escape_marker")
+        self.run_one(f"    try:\n        open({target!r}, 'w').write('x')\n"
+                     "    except OSError:\n        pass\n    return b'done'\n")
+        exists = os.path.exists(target)
+        if exists:
+            os.remove(target)
+        self.assertFalse(exists)
+
+    def test_same_inputs_as_without_the_sandbox(self):
+        self.assertEqual(generator.run_program(PROGRAM, sandbox="bwrap"),
+                         generator.run_program(PROGRAM, sandbox="none"))
 
 
 class PromptTest(unittest.TestCase):

@@ -59,6 +59,11 @@ case "$DURATION" in
 esac
 [ "$DURATION" -gt 0 ] || { echo "duration_sec must be positive" >&2; exit 2; }
 
+# the target names a file in scripts/targets; no paths, so ../ cannot pick another file
+# (letters listed one by one: a range like a-z also matches capitals in some locales)
+case "$TARGET" in
+    ''|*[!abcdefghijklmnopqrstuvwxyz0123456789_-]*) echo "target must use only a-z, 0-9, _ and -: $TARGET" >&2; exit 2 ;;
+esac
 TARGET_FILE="${TARGETS_DIR:-$REPO_ROOT/scripts/targets}/$TARGET.env"
 [ -f "$TARGET_FILE" ] || { echo "no target file: $TARGET_FILE" >&2; exit 2; }
 # shellcheck source=/dev/null
