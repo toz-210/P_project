@@ -15,14 +15,20 @@ or copy one repetition over another.
 
 ```sh
 sha256sum results_1212.tar.gz
-python3 -m eval.unpack_results results_1212.tar.gz delivery-01 --snapshot-queue-times
-ROOT=delivery-01/results
+python3 -m eval.unpack_results results_1212.tar.gz delivery-01 --copy-internal-links
+ROOT=delivery-01
 python3 -m eval.stats "$ROOT" --final-study --png --output-dir review-before-p1
 ```
 
-The unpacker rejects links, path traversal, special files and duplicate files.
+Inspect member types, names and uncompressed sizes before unpacking. By
+default the unpacker rejects links, path traversal, special files and duplicate
+files. The Dec 12 bundle contains internal hard links to initial seeds. Only
+after auditing, use the option above to materialize references to prior regular
+members as independent copies. No links are created. Reject external targets,
+symlinks, indirect or forward references. Keep the overlapping jq baseline 01
+from Dec 12 only. The later bundle has the same bytes but changed timestamps.
 It preserves regular-file mtimes including nanosecond PAX timestamps where
-available. The flag only creates missing TSVs in the new copy using the B5
+available. The separate --snapshot-queue-times flag only creates missing TSVs in the new copy using the B5
 snapshot function. Keep the extraction log. Lost timestamp precision cannot
 be restored. If extraction fails, set aside the partial directory. For data
 already extracted, supply the existing root directly. Multiple disjoint delivery
@@ -32,7 +38,10 @@ Inspect `warnings.txt` before presenting a result.
 The final-study filter selects numbered jq and mujs repetitions, 14,400 s
 planned, AFL, HyLLfuzz and Smart with only M5 enabled. It works with baselines
 alone. Five independent runs per group are planned. Check which of 01 to 05
-are actually present. Named pilot folders stay outside the official statistics.
+are actually present. For m5_NN, B6 records evaluated_rep separately when
+the target, Smart folder, run ID, M5-only flags and explicit null rep agree.
+Candidate folders such as c_m2 remain outside the study. Keep a named
+repetition and any renamed copy out of the same analysis.
 The standard unfiltered CLI retains other experiments in separate groups.
 Never use `--demo` for final reporting.
 
@@ -63,7 +72,11 @@ python3 -m eval.cost "$LOG" --exclude-first-sec 90
 The optional cutoff uses recorded completion time and leaves full totals intact.
 The pricing settings live in `pricing.py`. Both schedules use the approved
 model ID, subtract both cache categories from total input once, and count
-errors and retries. No aliases are silently resolved.
+errors and retries. No aliases are silently resolved. If the run ID and
+declared model match and the only other ID is sonnet on zero-token errors,
+metrics.recorded_subtotal provides a diagnostic total for the recorded tokens.
+The CLI still exits 1, official cost remains unavailable, and B6 excludes
+that run from comparisons. Missing usage cannot rule out unrecorded charges.
 
 | USD per million tokens | Uncached | Write | Read | Output |
 |---|---:|---:|---:|---:|
@@ -74,7 +87,7 @@ The [Anthropic pricing table](https://platform.claude.com/docs/en/about-claude/p
 for Sonnet 5.5 lists USD 4.00 for one-hour writes and USD 2.50 for five-minute
 writes. The difference is USD 1.50 per million writes. The 17 fields do not
 split TTLs. Neither estimate establishes an invoice or subscription charge.
-Select the primary interpretation with A before inspecting experimental gains.
+Use project C1 for evaluation. Normalized cost is supplementary.
 On the official **synthetic** log, 4,100 write tokens explain the entire
 difference between USD 0.027426 and USD 0.025376. Total C2 stays 24,566.
 
@@ -82,13 +95,26 @@ Direct imports count regular AFL master queue entries matching
 `id:...,sync:agent,src:...`, including entries without +cov. Descendants,
 other sync sources and paths_total are excluded. Missing, empty or inconsistent
 inventories yield N/A. The run-level ratio may exceed one. It cannot identify
-which call generated an import. Results count one recorded call once. P3
+which call generated an import. For M5, imports.linked separately joins
+saved call metadata by ID and completion time to the full agent seed list and
+the final master queue. It reports queued IDs, calls with imports, +cov entries
+and calls with +cov. Missing or ambiguous links leave these details unavailable.
+One M5 call can yield many inputs. One import within 600 seconds qualifies,
+but final inventory can disagree with the recorded verdict. Never rewrite it.
+Results count one recorded call once. P3
 counts unique roadblocks with any logged solved decision. P4 and P5 definitions
 are unchanged. Exact and incidental success require agreed call-to-input links,
 target and edge evidence, and a rule for mixed outcomes from a single call.
 Do not infer them from result, new_edges, input count or the offline replay study.
 
 ## 3. Prioritize final P1
+
+The Dec 13 archives lack queue_times.tsv. In every run one original seed
+predates start_ts. Even a faithful reconstruction would fail the current B4
+time bounds. Obtain verified queue times and agree on initial-seed handling
+before measurement. Never alter mtimes to pass the check. A copied directory
+with timestamps outside the run cannot support a time curve. The current
+profile requires @@ and does not support calc on stdin.
 
 Ask A for the exact instrumented executable, notes, matching source/build
 tree, source revision, GCC/gcov versions and approved gcovr version for each

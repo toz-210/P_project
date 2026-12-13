@@ -28,6 +28,15 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
     elif calls and models != {MODEL}:
         cost_reason = 'No configured price for this model.'
     cost = None if cost_reason else estimate(tokens, 'project_5m')
+    # Preserve strict model checks. A token subtotal is not an alias resolution.
+    alias_errors = [r for r in calls if r['model'] == 'sonnet']
+    subtotal = None
+    if (log.state == 'ok' and expected_run_id and run_ids == {expected_run_id}
+            and expected_model == MODEL and models == {MODEL, 'sonnet'}
+            and all(r['result'] == 'error' and r['input_tokens'] == r['output_tokens'] == 0
+                    for r in alias_errors)):
+        subtotal = {'usd': estimate(tokens, 'project_5m'), 'zero_token_alias_errors': len(alias_errors),
+                    'note': 'Recorded tokens only. Unresolved sonnet errors prevent official comparison.'}
     results = Counter(r['result'] for r in calls)
     decisions = Counter(r['decision'] for r in records)
     solved = {(r['run_id'], r['roadblock']) for r in records if r['result'] == 'solved'}
@@ -49,7 +58,7 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
             latency.append({'ts': row['ts'], 'elapsed_sec': row['elapsed_sec'],
                             'seconds': row['latency_sec'], 'result': row['result']})
         cumulative.append({'ts': row['ts'], 'elapsed_sec': row['elapsed_sec'], 'calls': count, 'tokens': total})
-    return {'records': len(records), 'calls': len(calls), 'tokens': tokens,
+    return {'recorded_subtotal': subtotal, 'records': len(records), 'calls': len(calls), 'tokens': tokens,
             'results': {key: results[key] for key in ('solved', 'unsolved', 'error')},
             'skip': decisions['skip'], 'defer': decisions['defer'],
             'dictionary': {'attempts': decisions['dict'], 'solved': sum(r['decision'] == 'dict' and r['result'] == 'solved' for r in records)},

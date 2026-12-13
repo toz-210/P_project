@@ -178,3 +178,14 @@ Review validation: 47 eval tests and 4 server/discovery tests pass (9 new tests
 beyond the original 42). The existing browser smoke also passes with added
 checks for separate m5 cards and failed B5 badges, across all three pages and
 four viewport widths. UI styling and page structure remain unchanged.
+
+### Closed runs from the December delivery
+
+Point --results-root at a deduplicated target/fuzzer/run tree. Numeric runs
+and named directories containing run_meta.json are discovered. Named candidate
+runs can be inspected individually. The M5-only filter selects the named
+m5_01 snapshot as well. The accounting panel separates P3 and C6 from the
+final queue linkage and shows incomplete model evidence as a subtotal only.
+Use [the evaluation handoff](../eval/FINAL_STUDY.md) for archive and timing
+limitations. The 5-second refresh reads the latest files. It does not
+simulate live activity from a finished run.

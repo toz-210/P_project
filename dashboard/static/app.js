@@ -61,7 +61,13 @@ function finalMetrics(run) {
     config.inferred_default_sec!=null ? config.inferred_default_sec+' s (inferred default)' : null;
   return panel('Call and import accounting','Direct queue entries and recorded calls are separate units',
     row('Project C1 / normalized C1',money(metrics?.cost_usd)+' / '+money(metrics?.normalized_cost_usd))+
+    (metrics?.recorded_subtotal ? row('Recorded tokens only · unresolved alias (excluded)',money(metrics.recorded_subtotal.usd)) : '')+
+    row('P1 gcovr branches covered',fmt(run.p1?.covered))+
+    row('P3 solved roadblocks / C6 USD',fmt(metrics?.solved_roadblocks)+' / '+money(metrics?.cost_per_solved_usd))+
     row('Calls / direct sync:agent imports',fmt(metrics?.calls)+' / '+fmt(inv.agent_imports))+
+    (config.m5_enabled ? row('Agent queue IDs / calls with imports',fmt(inv.linked?.queued_ids)+' / '+fmt(inv.linked?.import_calls))+
+      row('+cov inputs / calls with +cov',fmt(inv.linked?.cov_inputs)+' / '+fmt(inv.linked?.cov_calls))+
+      '<p class="subtle-note">M5 can produce many inputs per call. One timely import qualifies. Final queue counts do not revise logged results.</p>' : '')+
     row('Imports per call',fmt(inv.imports_per_call,3))+row('Project cost per import',money(inv.usd_per_import))+
     row('Exact / incidental successes','N/A · no linked verdicts')+
     row('Minimum interval during stalls',interval)+
@@ -136,7 +142,7 @@ function studyPanel(selected) {
 function comparison() {
   const selected=runs.find(r=>r.key===activeKey)||runs[0];
   const target=selected?.meta.target;
-  const conditionKey=r=>JSON.stringify(['target','duration_sec','seed_dir','commit','machine','cores','base_fuzzer'].map(k=>r.meta[k]??null).concat([r.synthetic,r.preliminary,r.duration_sec,r.reproducibility?.source_sha256??null,r.reproducibility?.explicit_parameters??null]));
+  const conditionKey=r=>JSON.stringify(['target','duration_sec','seed_dir','commit','machine','cores','base_fuzzer'].map(k=>r.meta[k]??null).concat([r.synthetic,r.preliminary ? r.meta.run_id : null,r.duration_sec,r.reproducibility?.source_sha256??null,r.reproducibility?.explicit_parameters??null]));
   const relevant=runs.filter(r=>r.meta.target===target && conditionKey(r)===conditionKey(selected) &&
     (!$('#m5-only').checked || r.meta.fuzzer!=='smart' || r.configuration.m5_only));
   const smartMethods=[...new Set(relevant.filter(r=>r.meta.fuzzer==='smart').map(methodKey))].sort();
@@ -164,7 +170,7 @@ function render() {
   document.title=`${page[0]} · HyLL Observatory`;
   document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('active',a.dataset.page===currentPage);if(a.dataset.page===currentPage)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   const fixture=run.synthetic;
-  $('#run-context').innerHTML=(run.configuration.m5_only?badge('M5 ONLY','neutral'):'')+badge(run.state==='completed'?'● Completed':`◷ ${run.state}`,'neutral')+badge(run.runner_status==='absent'?'No B5 status':`B5: ${run.runner_status}`,'neutral')+`<span><strong>${escapeHtml(run.meta.target||'No target')}</strong> / ${escapeHtml(run.meta.fuzzer||'No fuzzer')}</span><span class="context-sep"></span><span>Run <strong>${escapeHtml(run.label)}</strong></span><span class="context-sep"></span><span>${escapeHtml(run.meta.start_ts||'Start time unavailable')}</span>`+(fixture?badge('SYNTHETIC FIXTURE','amber'):'')+(run.log_state==='partial'?badge('PARTIAL LOG','amber'):'');
+  $('#run-context').innerHTML=(run.configuration.m5_only?badge('M5 ONLY','neutral'):'')+(run.preliminary?badge(run.configuration.m5_only?'Preliminary · n=1 snapshot':'Candidate / preliminary','amber'):'')+badge(run.state==='completed'?'● Completed':`◷ ${run.state}`,'neutral')+badge(run.runner_status==='absent'?'No B5 status':`B5: ${run.runner_status}`,'neutral')+`<span><strong>${escapeHtml(run.meta.target||'No target')}</strong> / ${escapeHtml(run.meta.fuzzer||'No fuzzer')}</span><span class="context-sep"></span><span>Run <strong>${escapeHtml(run.label)}</strong></span><span class="context-sep"></span><span>${escapeHtml(run.meta.start_ts||'Start time unavailable')}</span>`+(fixture?badge('SYNTHETIC FIXTURE','amber'):'')+(run.log_state==='partial'?badge('PARTIAL LOG','amber'):'');
   charts=[];
   $('#content').innerHTML=currentPage==='overview'?overview(run):currentPage==='analytics'?analytics(run):comparison();
   drawCharts();

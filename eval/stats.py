@@ -19,7 +19,7 @@ if __package__ in (None, ''):
 from eval.log_reader import LogRead, number, read_log, timestamp
 from eval.metrics import PRICE_DATE, summarize
 from eval.pricing import policy_info
-from eval.imports import configuration, import_summary
+from eval.imports import configuration, import_summary, named_m5_rep
 from eval.run_data import check_measurement_origin, read_object, synthetic_run, time_value
 
 FUZZERS = ('afl', 'hyllfuzz', 'smart')
@@ -196,11 +196,16 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, 
         for field in ('run_id', 'target', 'fuzzer', 'commit', 'seed_dir', 'machine', 'base_fuzzer'):
             require(isinstance(meta.get(field), str) and bool(meta[field]), f'Metadata missing {field}')
         require(not meta['commit'].endswith('-dirty'), 'Producer recorded dirty tracked files')
-        require(path.name.isdigit() and int(path.name) > 0, 'Preliminary/noncanonical run: metadata retained, excluded from official statistics')
-        require(meta['fuzzer'] in FUZZERS and type(meta.get('rep')) is int and meta['rep'] > 0, 'Invalid fuzzer/rep')
-        if path.parent.name in FUZZERS:
-            require(path.parent.name == meta['fuzzer'] and path.parent.parent.name == meta['target']
-                    and path.name.isdigit() and int(path.name) == meta['rep'], 'Metadata/path identity mismatch')
+        named = named_m5_rep(path, meta)
+        if named:
+            run['evaluated_rep'] = named
+            run['warnings'].append(f'M5 repetition {named} inferred from matching folder and run ID. Original rep is null.')
+        else:
+            require(path.name.isdigit() and int(path.name) > 0, 'Preliminary/noncanonical run: metadata retained, excluded from official statistics')
+            require(meta['fuzzer'] in FUZZERS and type(meta.get('rep')) is int and meta['rep'] > 0, 'Invalid fuzzer/rep')
+            if path.parent.name in FUZZERS:
+                require(path.parent.name == meta['fuzzer'] and path.parent.parent.name == meta['target']
+                        and int(path.name) == meta['rep'], 'Metadata/path identity mismatch')
         require(number(meta.get('duration_sec')) and meta['duration_sec'] > 0
                 and type(meta.get('cores')) is int and meta['cores'] > 0, 'Invalid duration/cores')
         start, end = time_value(meta.get('start_ts')), time_value(meta.get('end_ts'))
@@ -281,11 +286,15 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, 
         require(sum(r['wait_sec'] for r in log.records if r['decision'] == 'call') / run['duration'] <= .05,
                 'Wait time exceeds 5%: invalid experiment under evaluation section 8')
         models = {r['model'] for r in log.records if r['decision'] == 'call'}
-        require(len(models) <= 1 and (not models or models == {meta.get('model')}), 'Mixed/mismatched logged models: invalid experiment')
         metrics = summarize(log, meta['run_id'], meta.get('model'), run['duration'])
-        inventory = run['imports'] = import_summary(path, metrics, log.state == 'ok')
-        if inventory['inventory_warning']:
-            run['warnings'].append(inventory['inventory_warning'])
+        if metrics and metrics['recorded_subtotal']:
+            run['recorded_subtotal'] = metrics['recorded_subtotal']
+            run['warnings'].append(metrics['recorded_subtotal']['note'])
+        require(len(models) <= 1 and (not models or models == {meta.get('model')}), 'Mixed/mismatched logged models: invalid experiment')
+        inventory = run['imports'] = import_summary(path, metrics, log.state == 'ok', log if run['configuration']['m5_enabled'] else None)
+        for field in ('inventory_warning', 'link_warning'):
+            if inventory.get(field):
+                run['warnings'].append(inventory[field])
         run['values']['agent_imports'] = inventory['agent_imports']
         if meta['fuzzer'] == 'afl':
             require(not inventory['agent_imports'], 'Unexpected agent imports in AFL run')

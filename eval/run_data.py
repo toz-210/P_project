@@ -238,7 +238,12 @@ def read_run(directory, gcov_report=None):
     runner = read_object(sidecar, warnings) if sidecar.exists() else {}
     preliminary = not root.name.isdigit() or int(root.name) == 0
     inventory = import_summary(root, metrics, log.state == 'ok' and not invalid_identity and
-                               all(not meta.get('run_id') or r['run_id'] == meta['run_id'] for r in log.records))
+                               all(not meta.get('run_id') or r['run_id'] == meta['run_id'] for r in log.records),
+                               log if configuration(meta)['m5_enabled'] else None)
+    if inventory.get('link_warning'):
+        warnings.append(inventory['link_warning'])
+    if metrics and metrics['recorded_subtotal']:
+        warnings.append(metrics['recorded_subtotal']['note'])
     return {'imports': inventory, 'configuration': configuration(meta, runner.get('reproducibility')),
             'synthetic': synthetic_run(root, meta), 'preliminary': preliminary, 'reproducibility': runner.get('reproducibility'), 'meta': meta, 'state': state, 'runner_status': runner_status, 'duration_sec': duration,
             'stats': stats, 'bitmap_percent': bitmap if bitmap is not None else (plot[-1]['bitmap_percent'] if plot else None),

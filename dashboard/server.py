@@ -18,7 +18,9 @@ ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascri
 
 
 def discover_runs(root):
-    return sorted(path for path in root.glob('*/*/*') if path.is_dir() and path.name.isdigit()
+    return sorted(path for path in root.glob('*/*/*') if path.is_dir()
+                  and (path.name.isdigit() or (not path.name.startswith('.') and
+                       not path.name.endswith('-coverage') and (path / 'run_meta.json').is_file()))
                   and path.parent.name in ('afl', 'hyllfuzz', 'smart'))
 
 

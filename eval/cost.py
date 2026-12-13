@@ -70,13 +70,15 @@ def analyze(log_path, meta_path=None, exclude_first_sec=None):
         filtered = replace(log, records=[r for r in log.records if r['elapsed_sec'] >= exclude_first_sec])
         auxiliary = summarize(filtered, meta.get('run_id'), meta.get('model'))
         if auxiliary and (not metrics or metrics['cost_usd'] is None):
+            auxiliary['recorded_subtotal'] = None
             auxiliary['cost_usd'] = None
             auxiliary['normalized_cost_usd'] = None
             auxiliary['cost_per_solved_usd'] = None
             auxiliary['cost_reason'] = 'Full-log validation/pricing unavailable; filtering cannot repair it.'
     root = path.parent.parent if path.parent.name == 'agent' else None
     inventory = import_summary(root, metrics, log.state == 'ok' and not errors and
-                               all(not meta.get('run_id') or r['run_id'] == meta['run_id'] for r in log.records))
+                               all(not meta.get('run_id') or r['run_id'] == meta['run_id'] for r in log.records),
+                               log if configuration(meta)['m5_enabled'] else None)
     return {'pricing': policy_info(), 'imports': inventory, 'configuration': configuration(meta),
             'auxiliary_exclusion': {'threshold_sec': exclude_first_sec, 'basis': 'elapsed_sec at call end >= threshold; not call start', 'metrics': auxiliary},
             'method_analysis': analyze_methods(log, duration, bool(metrics and metrics['cost_usd'] is not None)), 'metrics': metrics, 'duration_sec': duration, 'diagnostics': diagnostics,
@@ -100,6 +102,14 @@ def print_report(report):
     print('Rates: ' + ', '.join(f'{key}={value}' for key, value in PRICES.items()))
     print('Policies: project_5m and normalized (only cache writes change from $2.50 to $2.00 per million).')
     inventory = report['imports']
+    subtotal = m.get('recorded_subtotal')
+    if subtotal:
+        print(f"Recorded-token subtotal: ${subtotal['usd']:.6f} ({subtotal['zero_token_alias_errors']} zero-token aliases)")
+        print(subtotal['note'])
+    if inventory.get('linked'):
+        print('Final queue evidence (separate from P3): ' + json.dumps(inventory['linked']))
+    if inventory.get('link_warning'):
+        print(inventory['link_warning'])
     fields = [
         ('Normalized C1 (USD)', m.get('normalized_cost_usd'), True),
         ('Direct sync:agent imports', inventory['agent_imports'], False),
