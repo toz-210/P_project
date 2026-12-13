@@ -23,7 +23,7 @@
 |---|---|
 | 프로그램이 없음, 문법 오류, 모든 호출이 예외, bytes·str이 아닌 값만 돌려줌 | 형식 오류와 같음: `result: "error"`, 방법 2에서는 실패로 셈 |
 | 시간 초과(20초) | 그때까지 나온 입력으로 계속 |
-| 입력 하나가 1 MiB 초과 | 그 입력만 버림 |
+| 입력 하나가 `MAX_GEN_INPUT_BYTES`(2,048바이트) 초과 | 그 입력만 큐에 쓰지 않고(자르지 않음) `agent/oversize_dropped.jsonl`에 한 줄(`ts`, `roadblock`, `generator`, `size`). 같은 내용은 한 번만. 모두 넘으면 입력이 없는 경우와 같이 `result: "error"`. 2026-12-13 사고(`incidents.md` 5-10절) 뒤 1 MiB에서 낮춤 |
 
 ## 3. 안전
 
