@@ -53,12 +53,12 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
   - **`+cov`**: 호출 단위(반입된 입력이 하나라도 있는 호출 수)와 입력 단위(`sync:agent,...,+cov` 큐 항목 수)를 구분해 적음
   - **보조 자료로만**: `bitmap_cvg`, "특정 bitmap 도달까지의 토큰"(`incidents.md` 5-8절 표 형식). 판정에 쓰지 않음
   - **한계로 밝힐 것**: `solved`에는 목표 분기를 뚫지 않은 우연한 성공(다른 곳의 새 커버리지)이 섞여 있음. 기준선 논문도 구분하지 않음(12/12 논문 확인). 정확한 성공의 비율은 `llm_input_outcome.py`로 따로 잴 수 있음
-- **정우에게 보낼 원자료 묶음**(맥 `~/Desktop/to_jeongwoo_1213/`, 약 21MB, 원영이 보냄): `results_1212.tar.gz`(MuJS 기준선·`afl` 5회씩, jq `afl` 5회와 기준선 01회, `smart` 후보 3개), `jq_hyllfuzz_01-05.tar.gz`(jq 기준선 5회 전부. 02~05회는 노트북에서 `nice 19`로 복사), `m5_offline_eval.tar.gz`(방법 5 오프라인 확인 원자료), `README.txt`(내용 설명). 진행 중인 본 실험 결과는 나중에
+- **정우에게 보낼 원자료 묶음**(맥 `~/Desktop/fuzzer_data/to_jeongwoo/`, 약 21MB, 원영이 보냄): `results_1212.tar.gz`(MuJS 기준선·`afl` 5회씩, jq `afl` 5회와 기준선 01회, `smart` 후보 3개), `jq_hyllfuzz_01-05.tar.gz`(jq 기준선 5회 전부. 02~05회는 노트북에서 `nice 19`로 복사), `m5_offline_eval.tar.gz`(방법 5 오프라인 확인 원자료), `README.txt`(내용 설명). 진행 중인 본 실험 결과는 나중에
 - **결과가 나오면 바로 볼 것**(`tools/run_summary.py`, A의 빠른 확인용. 공식 값은 정우의 도구). MuJS는 12/14 06시 이후 맥에서:
   ```bash
-  mkdir -p ~/Desktop/results_1212 && tar -xzf ~/Desktop/results_1212.tar.gz -C ~/Desktop/results_1212   # 기준선(한 번만)
-  rsync -a wonyo@100.79.183.103:P_project/results/mujs/smart/ ~/Desktop/results_main/mujs/smart/
-  python3 hyllfuzz/agent/tools/run_summary.py --at 60,120,240 ~/Desktop/results_1212/mujs/hyllfuzz/0? ~/Desktop/results_main/mujs/smart/m5_0?
+  mkdir -p ~/Desktop/fuzzer_data/results_1212 && tar -xzf ~/Desktop/fuzzer_data/results_1212.tar.gz -C ~/Desktop/fuzzer_data/results_1212   # 기준선(한 번만)
+  rsync -a wonyo@100.79.183.103:P_project/results/mujs/smart/ ~/Desktop/fuzzer_data/results_main/mujs/smart/
+  python3 hyllfuzz/agent/tools/run_summary.py --at 60,120,240 ~/Desktop/fuzzer_data/results_1212/mujs/hyllfuzz/0? ~/Desktop/fuzzer_data/results_main/mujs/smart/m5_0?
   ```
   맥에서 확인한 값이 `incidents.md` 5-8절과 같음(경로, 호출, 토큰, `+cov`, p = 0.008)
 - **PR**: #39(`feat/fast-branch-check` → main, 본 실험 코드와 기록 전부, 설명을 12/13에 갱신, 정우 리뷰 대기), #40(격리 조치, #39 위, Draft, 노트북 확인 뒤 해제)
@@ -70,13 +70,13 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
   - 시연 영상 5분 내외가 제출물에 포함
 
 - **A ↔ B: 정우에게 보낼 것 정리**(12/12 밤, 메시지는 원영이 보냄)
-  - 결과 압축본: 맥 `~/Desktop/results_1212.tar.gz`(8.6MB). 끝난 실행 19개: jq `afl` 01~05, jq `hyllfuzz` 01, MuJS `afl` 01~05, MuJS `hyllfuzz` 01~05, MuJS `smart` `c_m2`·`c_m2old`·`c_m3`. jq 기준선 02~05는 12/13 오전에 따로 묶음
+  - 결과 압축본: 맥 `~/Desktop/fuzzer_data/results_1212.tar.gz`(8.6MB). 끝난 실행 19개: jq `afl` 01~05, jq `hyllfuzz` 01, MuJS `afl` 01~05, MuJS `hyllfuzz` 01~05, MuJS `smart` `c_m2`·`c_m2old`·`c_m3`. jq 기준선 02~05는 12/13 오전에 따로 묶음
   - 정우가 지금 병행할 것: 이 데이터로 B2(비용)·B6(통계·그래프)·B3(대시보드) 미리 돌리기. 정우의 도구는 원격 브랜치 `feat/eval-dashboard`, `feat/eval-coverage`, `feat/eval-runner`, `feat/eval-stats`에 있고 main 머지 전
   - **gcov 빌드는 원영이 함**: 노트북에 MuJS·jq gcov 빌드와 정우의 `coverage.py`에 필요한 `bwrap`이 모두 없음(12/12 확인). P1(gcovr 분기 커버리지) 없이는 95% 기준을 판정 못 함. 실험에 영향이 없도록 12/13 jq 기준선과 `smart` 사이에 빌드(아래 실행 명령 2-1). 경로는 `/subjects/mujs-gcovr`, `/subjects/jq-gcovr`라고 정우에게 알림
   - `smart` 결과 전에 정할 것: 캐시 쓰기 단가와 방법 5의 반입 수 세는 법은 위 "평가 기준: 정우와 확정"으로 정함. 방법 5의 호출 간격 30초는 `run_meta.json`에 없고 `methods.m5: true`로 알 수 있음
   - **데모 화면 요청**: 정우의 대시보드(HyLL Observatory)에 일반인용 화면 추가. 기준선과 `smart`를 나란히 60배속 재생, 비용·경로 수·호출 수, 호출마다 "막힌 코드 → 생성 프로그램 → 새로 열린 경로" 카드. 보기 전용. 일정: 월요일 밤 대략 동작, 화요일 `smart` 결과 넣기, 수요일 녹화
   - 카드에는 인터페이스에 없는 `agent/llm_io/`, `agent/generators/`가 필요. 정우가 동의하면 **데모용 선택 입력**으로 `decisions.md`에 기록하고 정우 승인 후 머지(없으면 카드만 안 뜸)
-- **A: 방법 5 개정 구현 완료, 노트북 1시간 시험 대기**(브랜치 `feat/fast-branch-check`, push됨). 생성 입력을 전부 넣고 정체 중 호출 사이 최소 30초(`design_generator.md` 7절). 테스트 165개 통과. **본 실험 `smart` 구성은 방법 5만**으로 제안(`decisions.md`). 근거는 아래 오프라인 비교(`incidents.md` 5-9절, 원본은 맥 `~/Desktop/m5_offline_eval/`)
+- **A: 방법 5 개정 구현 완료, 노트북 1시간 시험 대기**(브랜치 `feat/fast-branch-check`, push됨). 생성 입력을 전부 넣고 정체 중 호출 사이 최소 30초(`design_generator.md` 7절). 테스트 165개 통과. **본 실험 `smart` 구성은 방법 5만**으로 제안(`decisions.md`). 근거는 아래 오프라인 비교(`incidents.md` 5-9절, 원본은 맥 `~/Desktop/fuzzer_data/m5_offline_eval/`)
 
   기준선 호출 60개를 무작위로 골라 같은 프롬프트로 다시 풀게 함. 성공 = 호출 시점까지의 AFL 큐에 없던 edge를 만듦(실제 `+cov`와 94.5% 일치). C1은 캐시 쓰기를 일반 입력 단가로 계산
 
@@ -114,7 +114,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
    | 12/15 14:00쯤 | calc 끝 → P1 측정(gcov, 정우 `coverage.py`) | calc 수치 추가 |
    | 12/15 밤 ~ 12/16 새벽 | P1 측정 끝 | 정우 최종 그래프, 12/16 제출 |
    - 위험: P1 측정 시간을 모름(실험 중에는 못 돌림). 방법 5 개정판이 실제로 처음 도는 것이라 1회차 첫 1시간 확인이 중요(문제면 tmux를 멈추고 고침). 한도는 12/14(월) 10:00 초기화
-2. 정우와: 평가 기준 확정(12/13, `decisions.md`). 정우에게 보낼 것: 원자료 묶음 `~/Desktop/to_jeongwoo_1213/`(아래), 그다음 `m5_01`(12/13 13:41 종료)부터 본 실험 결과
+2. 정우와: 평가 기준 확정(12/13, `decisions.md`). 정우에게 보낼 것: 원자료 묶음 `~/Desktop/fuzzer_data/to_jeongwoo/`(아래), 그다음 `m5_01`(12/13 13:41 종료)부터 본 실험 결과
 3. 실행 중 LLM 생성 코드를 노트북에서 돌림(네트워크는 막지 않음, `design_generator.md` 3절). 원영이 괜찮은지 판단
 4. **calc 사례 연구(크래시)**: 지금까지 38개 실행 모두 `unique_crashes` 0(MuJS의 hang은 무한 루프 JavaScript라 버그 아님). 논문은 jq·MuJS에서 버그를 보고하지 않았고, 버그 7개는 cxxfilt 2·php 2·calc 3(24시간 × 10회). calc의 3개는 GitHub `lcn2/calc` 이슈 #174·#175·#176으로 보임(보고자 `mengrj`, 2025-12-23, 2.16.0.2 기준, 2.16.0.3에서 수정. 논문에 이슈 번호는 없어 추정)
    - #174 `4i ^ 3i ^ 3635.61`(`value.c` null 역참조), #176 `a=53I ^21 ; a--+ a ^a`(`zmath.c` memset 음수 크기), #175 여는 괄호 수천 개(스택 넘침, 개발자는 자원 문제로 봄). 셋 다 sanitizer 없는 일반 빌드에서 SIGSEGV
@@ -264,7 +264,7 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
 
 ### 2026-12-13 오후(2) · Claude Code (평가 기준 확정, 원자료 묶음)
 - 정우가 평가 기준에 동의: `decisions.md` 1줄(판정은 C1·P1만, 캐시 쓰기는 계산식 그대로, P3·C6 주석, `+cov` 두 단위, bitmap 보조, 우연한 성공은 한계, calc는 별도)
-- 정우에게 보낼 원자료를 `~/Desktop/to_jeongwoo_1213/`에 묶음(jq 기준선 02~05회는 노트북에서 가장 낮은 우선순위로 복사). `report_material.md` 한계 절의 캐시 문구를 확정 내용으로 고침
+- 정우에게 보낼 원자료를 `~/Desktop/fuzzer_data/to_jeongwoo/`에 묶음(jq 기준선 02~05회는 노트북에서 가장 낮은 우선순위로 복사). `report_material.md` 한계 절의 캐시 문구를 확정 내용으로 고침
 
 ### 2026-12-13 밤 · Claude Code (평가 기준 정리)
 - 원영이 정우와 맞춘 평가 기준을 "지금 하고 있는 일"에 기록: 판정은 C1 30%·P1 95%만, 캐시 쓰기는 문서 계산식 그대로, P3·C6에 방법 5 판정 주석, `+cov`는 호출·입력 단위 구분, bitmap은 보조, 우연한 성공은 한계로
@@ -297,7 +297,7 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
 - 맥에서 노트북에 SSH로 직접 접속해 MuJS 기준선 5회와 후보 3개의 기록을 가져와 분석(`incidents.md` 5-9절). 호출은 약 25% 확률의 시행이고 앞의 결과와 거의 무관해, 호출을 줄이는 규칙은 `+cov`를 같은 비율로 잃음. 원영 판단: LLM 설정(생각 과정, 캐시)은 바꾸지 않음
 - 기준선 호출 60개를 방법 5 형식으로 다시 풀림(원영 개인 계정 60회). AFL 큐 대비 새 edge 기준(실제 `+cov`와 94.5% 일치)으로 성공 35% → 90%, 호출 비용 약 2.15배
 - 방법 5를 전부 넣기 + 호출 간격 30초로 고침(`generator.py`, `prompt.py`, `llm_log.py`, `task.py`, `main.py`, `globals.py`). 테스트 12개 추가(전체 165개), 생성 프로그램 58개를 노트북 Linux에서도 같은 결과로 실행 확인
-- `decisions.md` 3줄(넣는 방식, 호출 간격, `smart` 구성 제안), `design_generator.md` 7절, `AGENTS.md` 방법 5 문구, `code_guide.md`. 분석 데이터는 맥 `~/Desktop/m5_offline_eval/`
+- `decisions.md` 3줄(넣는 방식, 호출 간격, `smart` 구성 제안), `design_generator.md` 7절, `AGENTS.md` 방법 5 문구, `code_guide.md`. 분석 데이터는 맥 `~/Desktop/fuzzer_data/m5_offline_eval/`
 
 ### 2026-12-12 밤 · Claude Code (비용 30% 절감 방안)
 - 판정 기준(C1 30% 감소, P1 95% 유지)에 맞춰 분석. 비용은 4시간 동안의 호출 수가 정하고, 호출을 가볍게 하면 호출이 늘어남(`c_m2old`). 방법 1~5는 호출 수를 바꾸지 못함

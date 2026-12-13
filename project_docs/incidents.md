@@ -436,7 +436,7 @@ bitmap이 처음 그 값에 닿은 시각(분)과 그때까지의 호출 토큰(
 
 ## 5-9. 비용을 정하는 것과 방법 5의 오프라인 확인 (2026-12-12 밤, Claude Code)
 
-MuJS 기준선 5회(`mujs/hyllfuzz/01`~`05`)의 `llm_calls.jsonl`, `llm_io/*_meta.json`, 큐 목록과 각 큐 입력의 edge(`afl-showmap`)로 분석. 데이터와 스크립트는 맥의 `~/Desktop/m5_offline_eval/`(저장소 밖). 노트북에서는 `nice 19`로 파일 읽기와 `afl-showmap`만 실행(jq 기준선 실행 중).
+MuJS 기준선 5회(`mujs/hyllfuzz/01`~`05`)의 `llm_calls.jsonl`, `llm_io/*_meta.json`, 큐 목록과 각 큐 입력의 edge(`afl-showmap`)로 분석. 데이터와 스크립트는 맥의 `~/Desktop/fuzzer_data/m5_offline_eval/`(저장소 밖). 노트북에서는 `nice 19`로 파일 읽기와 `afl-showmap`만 실행(jq 기준선 실행 중).
 
 **토큰 내역(C1 계산식 관련)**
 
@@ -478,7 +478,7 @@ MuJS 기준선 5회(`mujs/hyllfuzz/01`~`05`)의 `llm_calls.jsonl`, `llm_io/*_met
 - 짝지은 검정(같은 문제, McNemar 정확 검정): 방법 5 vs 원래 답 33 / 0(p = 2×10⁻¹⁰). 방법 4+5 vs 방법 5 0 / 9(p = 0.004, **방법 4를 더하면 성공이 줄어듦**). 방법 1 → 5 vs 방법 5 차이 없음
 - 방법 1: 새 edge를 만든 5개 중 **목표 분기를 실제로 뒤집은 것은 1개**(`jscompile.c:42`, 노트북에서 `dict_stage.py --cond`로 확인). 설계대로면 LLM을 건너뛰는 경우가 60번 중 1번이고, 정체 때마다 AutoTrace 20~32회(약 1분)를 씀
 - 방법 4: 출력이 절반(1,653 → 822)이라 호출이 싸고 성공 1건당 비용은 가장 낮지만, 생성 입력이 목표 쪽으로 좁아져 새 edge가 절반. 커버리지(P1)가 위험한 기준이고 호출 간격으로 비용에는 여유가 있으므로 방법 5만 쓰는 쪽이 맞음
-- 한계: 문제당 LLM 응답 1개(확률적), 실제 실행이 아닌 재풀이. 원본 데이터는 맥 `~/Desktop/m5_offline_eval/`
+- 한계: 문제당 LLM 응답 1개(확률적), 실제 실행이 아닌 재풀이. 원본 데이터는 맥 `~/Desktop/fuzzer_data/m5_offline_eval/`
 
 ## 6. 고쳐야 할 것
 
