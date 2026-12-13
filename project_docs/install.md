@@ -2,7 +2,7 @@
 
 - 상태: 초안 (2026-12-13, Claude Code). `benchmark/jq/Dockerfile`의 순서와 실험 노트북에서 실제로 한 과정(`experiment_machine.md` 2-1절)을 합쳐 썼습니다. **아직 깨끗한 환경에서 처음부터 따라 해 보지 않았습니다.** 본 실험이 끝난 뒤(12/15 오후) 새 WSL 배포판이나 Docker 컨테이너에서 이 문서대로 따라 하고 결과를 아래 "재현 확인"에 적습니다.
 - 대상: 처음 보는 사람. 저장소의 jq를 대상으로 `afl` 5분, 이어서 `smart`(방법 5) 5분을 돌리는 데까지 갑니다. 다른 대상(MuJS, calc)은 마지막 절에 있습니다.
-- 커밋: 실험에 쓴 커밋은 `f1f5e0a`, 제출 커밋은 `security_review.md`의 조치 뒤에 정합니다. 따라 할 때는 제출 커밋을 받습니다.
+- 커밋: 실험에 쓴 커밋은 `f1f5e0a`(조치 전), 제출 커밋은 `security_review.md`의 조치(브랜치 `fix/generator-sandbox`)를 노트북에서 확인한 뒤 정합니다. 따라 할 때는 제출 커밋을 받습니다. `f1f5e0a`는 생성 프로그램을 격리하지 않으므로 재현 목적으로만 씁니다.
 
 ## 자동 설치 (한 줄)
 
@@ -40,7 +40,15 @@ sudo ln -sf /usr/bin/clang++-12 /usr/bin/clang++
 echo 'export LLVM_CONFIG=/usr/bin/llvm-config-12' >> ~/.bashrc && export LLVM_CONFIG=/usr/bin/llvm-config-12
 ```
 
-Python 패키지는 따로 필요 없습니다(표준 라이브러리만 씀). `bubblewrap`은 정우의 P1 측정 도구(`eval/coverage.py`)가 씁니다.
+Python 패키지는 따로 필요 없습니다(표준 라이브러리만 씀).
+
+**`bubblewrap`은 필수입니다.** `smart`의 방법 5는 LLM이 쓴 생성 프로그램을 bubblewrap 안에서만 실행합니다(`security_review.md`). 없거나 동작하지 않으면 프로그램을 실행하지 않고 그 호출이 모두 `error`가 되어, `smart`가 사실상 LLM 입력 없이 돕니다. 정우의 P1 측정 도구(`eval/coverage.py`)도 씁니다. 설치 뒤 동작을 확인합니다.
+
+```bash
+bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all --die-with-parent true && echo bwrap-ok
+```
+
+`bwrap-ok`가 나오지 않으면(사용자 namespace가 꺼진 환경 등) `smart`를 돌리지 않습니다. 실행 중에는 `run_one.log`의 agent 시작 부분에 `Generator programs run with sandbox: bwrap`이 있어야 합니다.
 
 ## 2. 저장소
 
@@ -153,6 +161,7 @@ ls results/jq/smart/t00/agent/generators/          # 방법 5의 생성 프로�
 | AFL이 `core_pattern`이나 CPU 주파수 때문에 시작하지 않음 | `run_one.sh`가 `AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1`, `AFL_SKIP_CPUFREQ=1`을 기본으로 켬. `run.py`를 직접 쓸 때는 직접 설정 |
 | `run_one.sh`가 종료 코드 2로 바로 끝남 | 출력의 `missing ...` 줄. 빌드 경로가 `scripts/targets/<대상>.env`와 같은지 |
 | `llm_calls.jsonl`에 `error`만 쌓임 | `claude` 로그인(`cd ~/scratch && claude`), 인터넷 연결 |
+| `smart`(방법 5)에서 호출이 모두 `error` | `run_one.log`에 `Method 5 generator programs will not run`이 있는지. 있으면 1절의 `bwrap-ok` 확인 |
 | 실행이 매우 느림 | WSL2에서 저장소나 `/subjects`가 `/mnt/c/` 아래에 있는지 |
 | jq gcov 빌드에서 PIE 링크 오류 | `make -C vendor/oniguruma clean` 후 다시 `make` |
 

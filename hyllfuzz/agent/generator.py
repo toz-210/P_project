@@ -12,10 +12,14 @@ With GEN_QUEUE_ALL=0, or with method 2 on, the first version is used: run up to
 GEN_CHECK_MAX inputs on the AutoTrace build and queue the first one that takes
 an uncovered branch of the roadblock (or the first input if none does).
 
-The program is code written by the LLM. It runs in a separate Python process
-(`python3 -I`), in a temporary directory, with a minimal environment, a time
-limit and, on Linux, CPU, memory and file-size limits. The network is not
-blocked: run experiments in a VM or container.
+The program is code written by the LLM and is not trusted
+(project_docs/security_review.md). It runs in a separate Python process
+(`python3 -I`) in a temporary directory with a minimal environment, a time
+limit, CPU, memory, file-size and process-count limits, and its own process
+group, which is killed when the time is up. With GEN_SANDBOX="bwrap" (the
+default) it also runs inside bubblewrap: no network, a read-only file system,
+the home directory, /tmp and /run hidden, and its own PID namespace. Without
+a working bubblewrap the program is not run.
 
 Generated inputs over MAX_GEN_INPUT_BYTES are not queued (admit()): one large
 input can hold afl-fuzz in its deterministic stages for hours (incidents.md).
@@ -27,6 +31,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -58,7 +63,7 @@ ORIGINAL_INSTRUCTION = (
 RUNNER = r'''
 import os, random, sys, traceback
 sys.setrecursionlimit(10000)
-program, out_dir, count, seed = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+program, out_dir, count, seed, max_bytes = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
 namespace = {"__name__": "generator"}
 with open(program) as f:
     code = f.read()
@@ -106,24 +111,130 @@ def extract_program(response: str) -> Optional[str]:
     return None
 
 
-def _limits():
+def _user_processes() -> int:
+    """
+    Processes the current user runs now (Linux); 0 if unknown.
+    """
+    uid, n = os.getuid(), 0
+    try:
+        for name in os.listdir("/proc"):
+            if name.isdigit():
+                try:
+                    n += os.stat("/proc/" + name).st_uid == uid
+                except OSError:
+                    pass
+    except OSError:
+        return 0
+    return n
+
+
+def _limits(nproc: int = 0):
+    """
+    Resource limits set in the child before it runs the program.
+    """
     try:
         import resource
         t = globals.GEN_TIMEOUT_SEC
         resource.setrlimit(resource.RLIMIT_CPU, (t, t + 1))
         resource.setrlimit(resource.RLIMIT_FSIZE, (64 << 20, 64 << 20))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         if sys.platform.startswith("linux"):
             resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
+            if nproc > 0:
+                resource.setrlimit(resource.RLIMIT_NPROC, (nproc, nproc))
     except Exception:
         pass
 
 
-def run_program(code: str, count: Optional[int] = None, seed: int = 0) -> list:
+def _under(path: str, dirs: list) -> bool:
+    path = os.path.realpath(path)
+    return any(path == d or path.startswith(d.rstrip("/") + "/") for d in dirs)
+
+
+def bwrap_command(work: str, bwrap: str = "bwrap") -> list:
+    """
+    The bubblewrap prefix that runs a command with `work` as the only writable
+    place: the root file system read-only, the home directory, /tmp, /var/tmp
+    and /run replaced by empty tmpfs (so login files and results cannot be
+    read), every namespace unshared (no network, own PID namespace), a new
+    session, and the sandbox killed if the agent dies.
+    """
+    home = os.path.realpath(os.path.expanduser("~"))
+    hidden = [d for d in (home, "/tmp", "/var/tmp", "/run") if d != "/"]
+    cmd = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    for d in hidden:
+        if os.path.isdir(d):
+            cmd += ["--tmpfs", d]
+    # keep the Python interpreter visible if it lives under a hidden directory
+    shown = []
+    for p in (sys.prefix, sys.base_prefix):
+        p = os.path.realpath(p)
+        if _under(p, hidden) and p not in shown:
+            shown.append(p)
+            cmd += ["--ro-bind", p, p]
+    cmd += ["--bind", work, work, "--chdir", work,
+            "--unshare-all", "--die-with-parent", "--new-session", "--"]
+    return cmd
+
+
+_bwrap_problem: list = []   # [problem or None] once bubblewrap was tried
+
+
+def sandbox_problem(mode: Optional[str] = None) -> Optional[str]:
+    """
+    Why generator programs cannot run under `mode` (default GEN_SANDBOX), or
+    None if they can. bubblewrap is tried once (cached) on a trivial command.
+    """
+    mode = globals.GEN_SANDBOX if mode is None else mode
+    if mode == "none":
+        return None
+    if mode != "bwrap":
+        return f"unknown GEN_SANDBOX value {mode!r}"
+    if _bwrap_problem:
+        return _bwrap_problem[0]
+    problem = None
+    bwrap = shutil.which("bwrap")
+    if not sys.platform.startswith("linux"):
+        problem = "bubblewrap needs Linux"
+    elif bwrap is None:
+        problem = "bubblewrap (bwrap) is not installed"
+    else:
+        work = tempfile.mkdtemp(prefix="gen_check_")
+        try:
+            proc = subprocess.run(bwrap_command(work, bwrap) + ["/bin/true"],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.PIPE, timeout=30)
+            if proc.returncode != 0:
+                problem = ("bubblewrap does not work here: "
+                           + proc.stderr.decode(errors="replace").strip()[-300:])
+        except (OSError, subprocess.SubprocessError) as e:
+            problem = f"bubblewrap does not work here: {e}"
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    _bwrap_problem[:] = [problem]
+    return problem
+
+
+def _kill_group(pgid: int) -> None:
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def run_program(code: str, count: Optional[int] = None, seed: int = 0,
+                sandbox: Optional[str] = None) -> list:
     """
     Run generate(rng) `count` times in a separate process; returns the distinct
-    inputs it produced (possibly none). Never raises.
+    inputs it produced (possibly none). Never raises. `sandbox` overrides
+    GEN_SANDBOX ("bwrap" or "none").
     """
     count = globals.GEN_INPUTS if count is None else count
+    mode = globals.GEN_SANDBOX if sandbox is None else sandbox
+    problem = sandbox_problem(mode)
+    if problem:
+        logging.error(f"Generator not run: {problem}")
+        return []
     work = tempfile.mkdtemp(prefix="gen_")
     try:
         program = os.path.join(work, "generator.py")
@@ -135,20 +246,32 @@ def run_program(code: str, count: Optional[int] = None, seed: int = 0) -> list:
         with open(runner, "w") as f:
             f.write(RUNNER)
         env = {"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0", "HOME": work}
+        command = [sys.executable, "-I", runner, program, out_dir, str(count), str(seed),
+                   str(globals.GEN_MAX_INPUT_BYTES)]
+        if mode == "bwrap":
+            command = bwrap_command(work, shutil.which("bwrap") or "bwrap") + command
+        nproc = _user_processes() + globals.GEN_MAX_PROCS \
+            if sys.platform.startswith("linux") else 0
         try:
-            proc = subprocess.run(
-                [sys.executable, "-I", runner, program, out_dir, str(count), str(seed)],
-                cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE, timeout=globals.GEN_TIMEOUT_SEC,
-                preexec_fn=_limits if os.name == "posix" else None)
-            if proc.returncode != 0:
-                logging.info(f"Generator exited with {proc.returncode}: "
-                             f"{proc.stderr.decode(errors='replace')[-300:]}")
-        except subprocess.TimeoutExpired:
-            logging.info("Generator timed out; keeping the inputs written so far")
+            proc = subprocess.Popen(
+                command, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True,
+                preexec_fn=(lambda: _limits(nproc)) if os.name == "posix" else None)
         except OSError as e:
             logging.error(f"Cannot run the generator: {e}")
             return []
+        try:
+            _, err = proc.communicate(timeout=globals.GEN_TIMEOUT_SEC)
+            if proc.returncode != 0:
+                logging.info(f"Generator exited with {proc.returncode}: "
+                             f"{err.decode(errors='replace')[-300:]}")
+        except subprocess.TimeoutExpired:
+            logging.info("Generator timed out; keeping the inputs written so far")
+            _kill_group(proc.pid)
+            proc.communicate()
+        finally:
+            # whatever the program started in its group goes too
+            _kill_group(proc.pid)
         inputs = []
         for name in sorted(os.listdir(out_dir)):
             path = os.path.join(out_dir, name)

@@ -7,6 +7,7 @@ import atexit
 import threading
 import signal
 import time
+import generator
 import task
 import globals
 import llm_log
@@ -107,6 +108,12 @@ class Agent:
 
         if globals.MIN_CALL_INTERVAL_SEC > 0:
             logging.info(f"At least {globals.MIN_CALL_INTERVAL_SEC:g}s between solver rounds")
+        if globals.generator_mode:
+            problem = generator.sandbox_problem()
+            if problem:
+                logging.error(f"Method 5 generator programs will not run: {problem}")
+            else:
+                logging.info(f"Generator programs run with sandbox: {globals.GEN_SANDBOX}")
         while not self.stop_event.is_set():
             cur_time = time.time()
             if may_solve(cur_time, self.last_solving_time, self.last_solving_end,

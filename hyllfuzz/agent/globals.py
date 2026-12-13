@@ -122,6 +122,22 @@ GEN_TIMEOUT_SEC: int = 20
 # one entry to about ten minutes (an estimate, not a measurement). Set from the
 # data before the fix, without looking at runs made with it (decisions.md).
 MAX_GEN_INPUT_BYTES: int = 2048
+# Per-file cap enforced inside the generator subprocess (RUNNER): a single
+# generated input larger than this is skipped there, before it ever reaches the
+# queue admission above. Crude safety for the untrusted program; the queue-time
+# drop (MAX_GEN_INPUT_BYTES) with its oversize_dropped.jsonl log is the cap the
+# experiments measured.
+GEN_MAX_INPUT_BYTES: int = 1 << 20
+# How generator programs (code written by the LLM) are isolated
+# (security_review.md). "bwrap": inside bubblewrap with no network, a read-only
+# file system, the home directory and /tmp hidden, and its own PID namespace;
+# if bubblewrap is missing or does not work, the program is not run and the
+# call is logged as an error. "none": the earlier behavior (a plain subprocess),
+# kept only to show that the sandbox does not change the generated inputs
+# (tools/sandbox_equivalence.py). Any other value runs nothing.
+GEN_SANDBOX: str = os.environ.get("GEN_SANDBOX", "bwrap")
+# Processes a generator program may start beyond those the user already runs.
+GEN_MAX_PROCS: int = 64
 # Queue every distinct generated input; AFL keeps the ones that add coverage
 # when it syncs them. GEN_QUEUE_ALL=0 restores the first version: check up to
 # GEN_CHECK_MAX inputs on the AutoTrace build and queue one. With method 2 on,
