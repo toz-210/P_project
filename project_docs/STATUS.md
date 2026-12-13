@@ -44,7 +44,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
   `afl` 단독 5회(경로 882~998 평균 950, bitmap 5.62~5.63%)와 경로는 겹치고(평균 955), bitmap만 0.02~0.03%p 높음. jq에서는 여전히 LLM 효과가 작음
 - **오늘 준비(12/13 오전)**: 노트북 `git pull`(`f1f5e0a`), bubblewrap 0.6.1, gcov 빌드(MuJS `branch_covered` 0일 때 분모 6,090, jq), calc 세 벌과 `calc.autotrace`(50661/50661), calc 크래시 입력 seed-1·2·4 모두 `exit=139`, calc AFL 5분(`results/calc/afl/t00`: 초당 2,921회, 경로 1,176, hang 10, 크래시 0). jq gcov의 링크 오류와 calc 확인 명령의 `timeout`은 `experiment_machine.md` 2-1절. calc 대상 추가는 `decisions.md`에 기록할 것(재현 확인 통과)
 - **커밋 구분**: 실험에 쓴 커밋은 `f1f5e0a`(12/13 09:42부터의 본 실험 전부). 실험이 끝날 때까지(12/15 오후) 노트북에서는 `git pull`을 하지 않음. 코드 조치는 별도 브랜치에서 하고, 제출 커밋은 조치 뒤에 정함(`security_review.md` 첫 절)
-- **자체 취약점 점검 완료, 조치 선택 대기**(`project_docs/security_review.md`): 8개 항목 중 조치 필요는 생성 프로그램 격리(네트워크 차단 없음, 같은 사용자라 로그인 정보 파일을 읽을 수 있음, 손자 프로세스). 조치 후보 A1(bubblewrap 안에서 실행)~A4는 원영이 고름
+- **자체 취약점 점검 조치 구현, 노트북 확인 대기**(`security_review.md`, PR #40, 브랜치 `fix/generator-sandbox`): A1 bubblewrap 격리, A2 프로세스 그룹 종료·수 제한, A3 대상 이름 제한, A4 문서. 맥 테스트 통과. 실험이 끝난 뒤(12/15 14시 이후) 노트북에서 브랜치를 바꿔 테스트와 `sandbox_equivalence.py --queue`를 돌리고 결과를 `security_review.md`에 적음
 - **설치·실행 문서 초안**(`project_docs/install.md`): 빈 Ubuntu 22.04에서 jq `afl`·`smart` 5분까지. 깨끗한 환경에서 따라 해 보는 것은 실험이 끝난 뒤
 - **결과가 나오면 바로 볼 것**(`tools/run_summary.py`, A의 빠른 확인용. 공식 값은 정우의 도구). MuJS는 12/14 06시 이후 맥에서:
   ```bash
@@ -253,6 +253,12 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-13 오후 · Claude Code (자체 점검 조치, 보고서 재료, PR 정리)
+- `security_review.md`(8개 항목)와 `install.md` 작성. 원영이 고른 조치 A1~A3을 `fix/generator-sandbox`(PR #40, Draft)에 구현, 비교 도구 `sandbox_equivalence.py`. 노트북 반영은 실험 뒤
+- `report_material.md`: 배점 항목별 사실·숫자·출처, 실패 결과 표, `[결과]` 자리(발표 자료나 대본이 아님)
+- PR #39 설명을 브랜치 전체에 맞게 갱신. 결과 요약 도구 `run_summary.py`(MuJS 기존 기록과 일치 확인)
+- 정우에게 보낼 메시지 초안 전달(calc 추가, 캐시 단가와 방법 5 반입 수, PR 리뷰). 다음: 12/14 06시 MuJS 결과 요약
 
 ### 2026-12-13 오전 · Claude Code (본 실험 시작과 1시간 확인)
 - 원영이 노트북에서 준비(코드 받기, bubblewrap, gcov·calc 빌드, calc 크래시 재현)를 마치고 09:42에 자동 연결 시작. 남은 실행 13개(52시간)가 tmux 하나로 이어짐
