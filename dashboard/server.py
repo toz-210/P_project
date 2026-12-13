@@ -15,7 +15,8 @@ from eval.run_data import read_run
 from eval.stats import analyze
 
 STATIC = Path(__file__).resolve().parent / 'static'
-ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
+ASSETS = {'/locale.js': ('locale.js', 'text/javascript'),
+          '/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
           '/style.css': ('style.css', 'text/css'), '/favicon.svg': ('favicon.svg', 'image/svg+xml')}
 
 

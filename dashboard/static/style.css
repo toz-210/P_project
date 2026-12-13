@@ -979,3 +979,48 @@ tr:last-child td {
   cursor:pointer;
 }
 .m5-filter input {accent-color:var(--mint)}
+
+/* Localized labels and compact controls share the existing layout. */
+.language-button {
+  background:var(--panel);
+  border:1px solid #344157;
+  padding:6px 12px;
+  border-radius:6px;
+  font-size:12px;
+  white-space:nowrap;
+  cursor:pointer
+}
+.language-button:hover {border-color:var(--mint); color:var(--mint)}
+.brand-mark {white-space:nowrap; overflow-wrap:normal}
+:lang(ko) th {font-size:11px; letter-spacing:0; text-transform:none}
+.breadcrumb [data-ui] {margin:0; color:inherit}
+:lang(ko) body {
+  font-family:Inter, -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
+  word-break:keep-all;
+  overflow-wrap:anywhere
+}
+:lang(ko) .kpi-heading,:lang(ko) .stat-row,:lang(ko) .notice,
+:lang(ko) .subtle-note,:lang(ko) .run-context,:lang(ko) .diagnostics {font-size:12px}
+:lang(ko) .panel-head p,:lang(ko) .kpi-foot,:lang(ko) .badge,
+:lang(ko) .run-picker label,:lang(ko) .refresh-status,:lang(ko) .level span {font-size:11px; letter-spacing:0}
+:lang(ko) .stat-row strong {max-width:65%}
+:lang(ko) .stat-row {gap:12px}
+:lang(ko) .run-picker {max-width:100%}
+.run-picker select + select {margin-top:5px}
+:lang(ko) .stat-row > span {overflow-wrap:anywhere}
+.kpi,.compare-card,.panel {min-width:0}
+@media(max-width:700px) {
+  .top-actions {gap:9px}
+  .breadcrumb [data-ui],.breadcrumb [data-ui]+span {display:none}
+  .topbar {padding:0 14px}
+  .kpi-value.small {font-size:clamp(16px,4.8vw,22px)}
+  .kpi-value {font-size:clamp(19px,5.6vw,26px)}
+  .language-button {padding:5px 8px}
+}
+@media(max-width:480px) {
+  .breadcrumb {display:none}
+  .top-actions {width:100%}
+  .language-button {margin-right:auto}
+  .kpi {padding:14px 11px}
+  .compare-card .metric-large {font-size:25px}
+}

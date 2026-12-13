@@ -8,6 +8,32 @@ are sufficient.
 
 ![Overview with the official synthetic fixture](docs/overview.png)
 
+## Display language
+
+Korean is the default. Use **English** or **한국어** in the top bar to switch
+without resetting the current page, target, experiment or M5 filter. The browser
+remembers the language locally when storage is available. Switching does not
+translate identifiers, metadata, file names or API fields. English mode shows
+the original server diagnostic if a message format is unknown.
+
+| English | 한국어 |
+| --- | --- |
+| Overview | [실험 개요](docs/ko/01_overview_ko.png) |
+| LLM Analytics | [LLM 호출 분석](docs/ko/02_analytics_ko.png) |
+| Experiment Comparison | [실험 비교](docs/ko/03_comparison_ko.png) |
+| M5 ONLY (filter) | M5 실험만 보기 |
+| Preliminary / No data | 예비 결과 / 데이터 없음 |
+| Solved / Unsolved / Error | 해결 / 미해결 / 오류 |
+| Token usage / API equivalent cost | 토큰 사용량 / API 환산 비용 |
+| AFL bitmap coverage / P1 branch coverage | AFL Bitmap 커버리지 / P1 분기 커버리지 |
+| Baseline / Smart | 기준선 / Smart Fuzzer |
+
+The three Korean screenshots show a recorded MuJS M5 run (preliminary, n=1).
+Only matching runs appear in the comparison cards. Missing P1 data and
+unmatched groups cannot support a final comparison. Recorded solved calls
+and imported inputs have separate counts. The English screenshot above uses
+the synthetic fixture.
+
 ## Run the official fixture
 
 From the repository root:
@@ -20,7 +46,7 @@ Open `http://127.0.0.1:3000`. Stop the server with Ctrl+C. Choose a different
 port with `--port 3001`. For a remote development machine, explicitly use
 `--host 0.0.0.0` with that machine's authenticated forwarding/preview facility.
 The server defaults to loopback and is intended for a trusted local workspace.
-It exposes only its static assets and read-only `/api/runs` snapshot endpoint.
+It serves static assets and the read-only `/api/runs` and `/api/comparisons` endpoints.
 
 The browser refreshes every five seconds while visible. The top-right button
 refreshes immediately. No files are written to the supplied experiment folders.
