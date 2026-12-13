@@ -6,7 +6,7 @@
 - 작업을 마칠 때: 아래 "지금 하고 있는 일", "다음 할 일", "최근 작업 기록"을 갱신합니다. 결정은 `project_docs/decisions.md`에 따로 기록합니다.
 - 이 파일은 "지금 어디까지 왔나"를 적는 곳이고, 결정의 근거는 `decisions.md`, 규칙은 `AGENTS.md`에 있습니다.
 
-마지막 갱신: 2026-12-13 오전, Claude Code — jq 기준선 5회 완료(08:42). 목표: 12/16 새벽까지 모든 수치. 노트북 준비(코드 받기, gcov·calc 빌드) 뒤 MuJS → jq → calc를 tmux 하나로 자동 연결
+마지막 갱신: 2026-12-13 11시, Claude Code — 본 실험 자동 연결 09:42 시작(tmux `main`), MuJS `smart` 1회차 1시간 확인 정상. 준비 과정, jq 기준선 결과, 최종 평가 배점 기록
 
 ## 한 줄 요약
 
@@ -15,6 +15,39 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 담당은 둘로 나눕니다(2026-12-02 확정, 2026-12-03 정우 합의. 이후 변경은 상대 담당의 동의 필요). A(원영)는 퍼저 안(`hyllfuzz/`), B(정우)는 퍼저 밖(`eval/`, `dashboard/`)이고, 규칙은 `AGENTS.md`의 "역할 분담과 담당 폴더", 작업 목록은 `project_docs/eval_tasks.md`에 있습니다.
 
 ## 지금 하고 있는 일
+
+- **A: 본 실험 진행 중**(노트북, 12/13 09:42 시작, tmux `main`, 커밋 `f1f5e0a`): MuJS `smart` m5 5회 → jq `smart` m5 5회 → calc `hyllfuzz`·`smart`·`afl` 각 1회. 끝나는 시각 12/15 14:00쯤. 진행은 `~/main.log`
+  - **1회차 1시간 확인(10:50, 실행 69분)**: 모두 정상, 계속 진행
+
+    | 항목 | 결과 |
+    |---|---|
+    | 생성 프로그램 저장 | `agent/generators/` 9개(호출 9건과 같음) |
+    | 호출당 입력 수 | 9건에 agent 큐 241개(17~32개, 평균 26.8). 32개보다 적은 것은 중복 제거 |
+    | 호출 간격 | 앞 호출이 끝난 뒤 다음 시작까지 최소 31.9초, 30초 미만 0건 |
+    | 호출당 토큰 | 입력 평균 2,910(1,494~4,223), 출력 평균 696(257~1,279). 오프라인 확인(약 3,300 / 1,600)보다 적음. 생각 과정 0~812, 0인 호출 3건. 호출 1번 C1 약 0.014달러(오프라인 0.0235, 기준선 0.0109) |
+    | 경로·bitmap(69분) | 경로 2,150, bitmap **7.79%**. 기준선 5회의 같은 시점: 경로 2,041~2,381(평균 2,209), bitmap 6.51~7.00%. 경로는 범위 안, bitmap은 5회 모두보다 높음(기준선이 4시간에 닿은 최솟값) |
+    | LLM 호출 오류·한도 초과 | 0건(`finish_reason` 9건 모두 `success`, `wait_sec` 0) |
+    | 생성 프로그램 실행 오류 | 0건(시간 초과, 비정상 종료, 프로그램 없음 모두 0, `run_one.log` 기준) |
+    | 남은 파일·프로세스 | `/tmp/gen_*` 0개, 생성 프로그램 프로세스 없음. 실행 뒤 새로 생긴 파일은 agent의 원래 임시 파일(`SLICED_CODE.c`, `TRACE_*.dump`)과 `claude` CLI 파일뿐 |
+    | `sync:agent` / `+cov` | 48 / 24. 판정 기록 8건 모두 `solved` |
+  - 한계: 1회차 첫 1시간이라 호출 9건뿐. 오프라인보다 출력이 적은 이유는 확인하지 않음(오프라인은 시스템 프롬프트가 두 번 들어간 형식이었고, 문제가 다름)
+- **jq 기준선 본 실험 5회 완료**(`results/jq/hyllfuzz/01`~`05`, 12/12 12:42 ~ 12/13 08:42, 모두 `exit=0`)
+
+  | 회 | 경로 | bitmap | `sync:agent` | `+cov` | 크래시 |
+  |---|---|---|---|---|---|
+  | 01 | 964 | 5.65% | 7 | 3 | 0 |
+  | 02 | 987 | 5.65% | 6 | 2 | 0 |
+  | 03 | 887 | 5.64% | 14 | 4 | 0 |
+  | 04 | 975 | 5.65% | 9 | 4 | 0 |
+  | 05 | 962 | 5.65% | 12 | 4 | 0 |
+
+  `afl` 단독 5회(경로 882~998 평균 950, bitmap 5.62~5.63%)와 경로는 겹치고(평균 955), bitmap만 0.02~0.03%p 높음. jq에서는 여전히 LLM 효과가 작음
+- **오늘 준비(12/13 오전)**: 노트북 `git pull`(`f1f5e0a`), bubblewrap 0.6.1, gcov 빌드(MuJS `branch_covered` 0일 때 분모 6,090, jq), calc 세 벌과 `calc.autotrace`(50661/50661), calc 크래시 입력 seed-1·2·4 모두 `exit=139`, calc AFL 5분(`results/calc/afl/t00`: 초당 2,921회, 경로 1,176, hang 10, 크래시 0). jq gcov의 링크 오류와 calc 확인 명령의 `timeout`은 `experiment_machine.md` 2-1절. calc 대상 추가는 `decisions.md`에 기록할 것(재현 확인 통과)
+- **최종 평가(12/17 발표, 제출 12/16)** 배점: 문제 정의·보완 15, 설계·구현 35, 검증·분석 30, 발표·수행 20. 새로 챙길 것
+  - 설계·구현의 "자체 취약점 점검(입력 검증, 비밀값 관리 등) 수행과 조치": 우리 쪽 후보는 LLM이 쓴 생성 프로그램의 격리 실행(시간·메모리 제한, 네트워크는 안 막음), LLM 답 파싱(`ast.literal_eval`), 비밀값(실험 계정 로그인 정보가 저장소에 없는지), 로그에 남는 내용. 점검 결과와 조치를 문서로 남겨야 함
+  - 설계·구현의 "클린 환경에서 설치·실행 재현, 설계·사용 문서": `experiment_machine.md` 2-1절과 `STATUS.md` 실행 명령을 바탕으로 처음부터 따라 할 수 있는 설치·실행 문서 필요
+  - 실패 결과도 반드시 제시(방법 1~4의 결과가 여기에 해당)
+  - 시연 영상 5분 내외가 제출물에 포함
 
 - **A ↔ B: 정우에게 보낼 것 정리**(12/12 밤, 메시지는 원영이 보냄)
   - 결과 압축본: 맥 `~/Desktop/results_1212.tar.gz`(8.6MB). 끝난 실행 19개: jq `afl` 01~05, jq `hyllfuzz` 01, MuJS `afl` 01~05, MuJS `hyllfuzz` 01~05, MuJS `smart` `c_m2`·`c_m2old`·`c_m3`. jq 기준선 02~05는 12/13 오전에 따로 묶음
@@ -102,7 +135,8 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
 
    # jq (benchmark/jq/Dockerfile과 같은 방법, 정우 도구의 기본 경로)
    cp -r /subjects/jq /subjects/jq-gcovr && cd /subjects/jq-gcovr && git clean -fdxq 2>/dev/null
-   autoreconf -fi && CC="gcc -fprofile-arcs -ftest-coverage" CXX="g++ -fprofile-arcs -ftest-coverage" ./configure --disable-shared --disable-maintainer-mode && make -j8
+   autoreconf -fi && CC="gcc -fprofile-arcs -ftest-coverage" CXX="g++ -fprofile-arcs -ftest-coverage" ./configure --disable-shared --disable-maintainer-mode
+   make -C vendor/oniguruma clean && make -j8   # 복사해 온 oniguruma 결과물이 남아 있으면 PIE 링크 오류(12/13)
    mkdir -p /subjects/bins/gcovr && cp jq /subjects/bins/gcovr/
    echo '{"a":1}' > /tmp/j.json && ./jq . /tmp/j.json && rm /tmp/j.json
    find . -name '*.gcda' -delete
@@ -118,7 +152,7 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
    cd /subjects/calc-gcovr && CCC="gcc -fprofile-arcs -ftest-coverage" make target=Linux BLD_TYPE=calc-static-only
    cd /subjects/calc-ori && CCC="gcc -O0 -g" make target=Linux BLD_TYPE=calc-static-only
    cd ~/P_project/hyllfuzz/agent/AutoBug && ./AutoTrace instrument /subjects/calc-ori/calc   # calc.autotrace 생김
-   echo '435 / 4 + 6 - 3421' | /subjects/calc-afl/calc        # 정상 계산 결과
+   echo '435 / 4 + 6 - 3421' | timeout 5 /subjects/calc-afl/calc   # 정상 계산 결과. 터미널에서는 끝나지 않고 입력을 기다려서 timeout 필요(12/13)
 
    # 크래시 재현(확인용, 시작 시드로 쓰지 않음). 139 = SIGSEGV
    mkdir -p /tmp/cs && cd /tmp/cs && for n in 1 2 4; do curl -sLO https://raw.githubusercontent.com/mengrj/calc-crash-seeds/master/seed-$n; done
@@ -207,6 +241,12 @@ MuJS 기준선은 처음 1시간의 호출이 1회당 약 6건뿐이라 1시간 
 ## 최근 작업 기록
 
 새 기록을 맨 위에 추가합니다. 한 번의 작업마다 3~5줄로 적습니다.
+
+### 2026-12-13 오전 · Claude Code (본 실험 시작과 1시간 확인)
+- 원영이 노트북에서 준비(코드 받기, bubblewrap, gcov·calc 빌드, calc 크래시 재현)를 마치고 09:42에 자동 연결 시작. 남은 실행 13개(52시간)가 tmux 하나로 이어짐
+- MuJS `smart` 1회차 69분 시점 확인(읽기만): 호출 9건, 큐 입력 241개, 간격 최소 31.9초, 오류 0, bitmap 7.79%(기준선 같은 시점 6.51~7.00%). 계속 진행
+- jq 기준선 5회 결과, jq gcov 링크 오류와 calc 확인 명령의 `timeout`, 최종 평가 배점을 기록(`experiment_machine.md` 2-1절 새로 작성)
+- 다음: 자체 취약점 점검 문서, 클린 환경 설치·실행 문서, calc 대상 추가의 `decisions.md` 기록
 
 ### 2026-12-12 밤(4차) · Claude Code (정우와의 병행 준비)
 - 노트북에서 끝난 실행 19개를 `results_1212.tar.gz`로 묶어 맥 바탕화면에 둠(jq 실행에는 `nice 19`)
