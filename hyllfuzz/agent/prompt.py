@@ -205,11 +205,14 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             # method 5: run the generator program; queue all of its inputs, or
             # pick one (first version, and always with method 2's verdict)
             if globals.GEN_QUEUE_ALL and attempt is None:
-                answers = answerer.answer_all(answer)
+                # size check right before queueing: oversize inputs are dropped
+                # whole and logged (generator.admit, MAX_GEN_INPUT_BYTES)
+                answers = [a for a in answerer.answer_all(answer)
+                           if generator.admit(a, cond_key, meta["call_id"])]
                 answer = answers[0] if answers else None
                 more_answers = answers[1:]
             else:
-                answer = answerer.answer(answer)
+                answer = answerer.answer(answer, meta["call_id"])
             answerer.save_program(meta["call_id"])
             if answer is None:
                 record["result"] = "error"
