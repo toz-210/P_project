@@ -53,7 +53,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
   - **`+cov`**: 호출 단위(반입된 입력이 하나라도 있는 호출 수)와 입력 단위(`sync:agent,...,+cov` 큐 항목 수)를 구분해 적음
   - **보조 자료로만**: `bitmap_cvg`, "특정 bitmap 도달까지의 토큰"(`incidents.md` 5-8절 표 형식). 판정에 쓰지 않음
   - **한계로 밝힐 것**: `solved`에는 목표 분기를 뚫지 않은 우연한 성공(다른 곳의 새 커버리지)이 섞여 있음. 기준선 논문도 구분하지 않음(12/12 논문 확인). 정확한 성공의 비율은 `llm_input_outcome.py`로 따로 잴 수 있음
-- **정우에게 보낼 원자료 묶음**(맥 `~/Desktop/to_jeongwoo_1213/`, 약 21MB, 원영이 보냄): `results_1212.tar.gz`(MuJS 기준선·`afl` 5회씩, jq `afl` 5회와 기준선 01회, `smart` 후보 3개), `jq_hyllfuzz_02-05.tar.gz`(jq 기준선 02~05회, 노트북에서 `nice 19`로 복사), `m5_offline_eval.tar.gz`(방법 5 오프라인 확인 원자료), `README.txt`(내용 설명). 진행 중인 본 실험 결과는 나중에
+- **정우에게 보낼 원자료 묶음**(맥 `~/Desktop/to_jeongwoo_1213/`, 약 21MB, 원영이 보냄): `results_1212.tar.gz`(MuJS 기준선·`afl` 5회씩, jq `afl` 5회와 기준선 01회, `smart` 후보 3개), `jq_hyllfuzz_01-05.tar.gz`(jq 기준선 5회 전부. 02~05회는 노트북에서 `nice 19`로 복사), `m5_offline_eval.tar.gz`(방법 5 오프라인 확인 원자료), `README.txt`(내용 설명). 진행 중인 본 실험 결과는 나중에
 - **결과가 나오면 바로 볼 것**(`tools/run_summary.py`, A의 빠른 확인용. 공식 값은 정우의 도구). MuJS는 12/14 06시 이후 맥에서:
   ```bash
   mkdir -p ~/Desktop/results_1212 && tar -xzf ~/Desktop/results_1212.tar.gz -C ~/Desktop/results_1212   # 기준선(한 번만)
