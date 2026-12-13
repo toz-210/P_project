@@ -33,13 +33,19 @@ python3 dashboard/server.py --results-root eval/fixtures/results
 python3 dashboard/server.py results/jq/afl/01 results/jq/hyllfuzz/01 results/jq/smart/01
 ```
 
-`--results-root` discovers existing `target/fuzzer/rep` directories at startup.
-Restart to discover new directories. The experiment selector changes the active
-run. Comparison shows all loaded runs for that run's target, with columns for
+`--results-root` accepts an existing empty directory and refreshes discovery
+on each poll. Use only a trusted, isolated tree. Stable directory keys keep the
+selection when the list changes. The target filter narrows the experiment
+selector. The comparison page shows matching conditions and columns for
 all three fuzzer groups, even when a group has no data. Group cards show **raw
 sums across loaded runs**, not means, significance tests or success judgments.
 Inspect model, seed source, methods, cores, machine, commit and duration before
-comparing results. B4–B6 statistical evaluation is not implemented here.
+comparing results. Matched comparisons show B6 diagnostics for the selected
+run. A delayed snapshot warns when a previous display value was retained.
+Comparison statistics always read disk independently. An end timestamp without
+B5 status or an explicit exit code leaves the exit unverified. Only completed
+runs with consistent B4 artifacts can display final P1. A live snapshot
+contains recorded calls only, including results that arrived out of order.
 
 ## P1 branch coverage
 

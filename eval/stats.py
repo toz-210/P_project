@@ -139,7 +139,7 @@ def b4_data(folder, run):
     require(time_value(manifest.get('start_ts')) == run['start'], 'B4 start_ts mismatch')
     final = obj(folder / 'gcovr-summary.json')
     covered, total = final.get('branch_covered'), final.get('branch_total')
-    require(final.get('gcovr/summary_format_version') is not None and type(covered) is int
+    require(isinstance(final.get('gcovr/summary_format_version'), str) and final['gcovr/summary_format_version'] and type(covered) is int
             and type(total) is int and 0 <= covered <= total and total > 0, 'Invalid gcovr summary counts')
     check_measurement_origin(manifest, total, Path(run['path']))
     require(number(final.get('branch_percent')) and abs(final['branch_percent'] - 100 * covered / total) <= .11,
@@ -168,7 +168,11 @@ def b4_data(folder, run):
     signature.update({k: manifest.get(k) for k in ('source_revision', 'timeout_sec', 'gcovr_timeout_sec')})
     signature['final_only'] = manifest.get('final_only', False)
     signature['branch_total'] = total
-    return curve, covered, signature
+    require(type(signature['final_only']) is bool, 'Invalid B4 final-only flag')
+    if signature['final_only']:
+        require(len(rows) == 1, 'Final-only B4 must have exactly one checkpoint')
+    # A terminal checkpoint is evidence for P1 only, never a sampled time series.
+    return curve if len(curve) > 1 else [], covered, signature
 
 
 def cumulative_cost(log, meta, duration):
@@ -454,7 +458,7 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, f
                      'repetitions_found': len(samples), 'metrics': stats,
                      'coverage_signature': p1_samples[0]['coverage_signature'] if p1_samples else None,
                      'time_mean': mean_curve([r['time_curve'] for r in p1_samples]),
-                     'paired_curve_n': sum(r['cost_events'] is not None and r['values']['C1_usd'] is not None for r in p1_samples),
+                     'paired_curve_n': sum(bool(r['time_curve']) and r['cost_events'] is not None and r['values']['C1_usd'] is not None for r in p1_samples),
                      'run_paths': [r['path'] for r in samples]}
             if p1_samples and not group['time_mean']:
                 warnings.append(f'{cohort["id"]} {label}: no common observed interval; mean time curve omitted.')
@@ -519,7 +523,8 @@ def svg_chart(report, kind):
     for cohort in report['cohorts']:
         by_signature = defaultdict(list)
         for group in cohort['groups']:
-            if group['coverage_signature'] is not None:
+            field = 'time_curve' if kind == 'time' else 'cost_curve'
+            if group['coverage_signature'] is not None and any(lookup[p][field] for p in group['run_paths']):
                 by_signature[canonical(group['coverage_signature'])].append(group)
         for groups in by_signature.values():
             panels.append((cohort, groups))
@@ -539,7 +544,8 @@ def svg_chart(report, kind):
     text(70, 98, 'Thin: individual runs. Thick: fixed-membership mean on common observed interval.' if kind == 'time'
          else 'Estimated timing from call ts. Thin: runs. Large markers: paired final means. AFL: cost-zero baseline.', 15)
     if not panels:
-        text(120, 230, 'No valid gcovr P1 measurements available.', 22)
+        text(120, 230, 'No sampled gcovr P1 series available.' if any(r['values']['P1_branches'] is not None
+             for r in report['runs']) else 'No valid gcovr P1 measurements available.', 22)
     for panel, (cohort, groups) in enumerate(panels):
         top = 150 + panel * panel_height
         series = []
@@ -552,7 +558,7 @@ def svg_chart(report, kind):
                 series.append((run['time_curve' if kind == 'time' else 'cost_curve'], color, False))
             if kind == 'time' and group['time_mean']:
                 series.append((group['time_mean'], color, True))
-            elif members:
+            elif kind == 'cost' and members:
                 series.append(([[mean(r['values']['C1_usd'] for r in members), mean(r['values']['P1_branches'] for r in members)]], color, True))
         xs = [p[0] for points, _, _ in series for p in points]
         ys = [p[1] for points, _, _ in series for p in points]

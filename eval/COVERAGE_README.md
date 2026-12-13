@@ -30,12 +30,12 @@ python3 eval/coverage.py results/jq/smart/01 /subjects/jq-gcovr \
   --output-dir analysis/jq-smart-01
 ```
 
-The default jq arguments are `. @@`. Other programs require `--binary`; pass
-appropriate `--args` containing `@@`. Arguments are parsed with `shlex` and
-passed directly, without a shell. `@@` is replaced with a private seed copy.
-Shell operators and stdin redirection are not supported. Target stdout is
-discarded; stderr is kept per input. This is queue replay, not fuzzing, and does
-not call an LLM.
+The default jq arguments are `. @@`. MuJS uses `@@`. Other file-based targets
+need `--args` containing `@@`. Arguments are parsed with `shlex` and passed directly
+without a shell. Each `@@` refers to a private copy. For calc, omit `--args`.
+Only this profile passes the private copy on stdin with an empty argument vector.
+Specify `--binary` for every non-jq target. Target stdout is discarded and
+stderr is kept per input. Replay makes no model calls.
 
 The default destination is a sibling of the experiment, e.g.
 `results/jq/smart/01-coverage/`. Override it with `--output-dir`. Any existing
@@ -85,7 +85,30 @@ The temporary directory must be outside both inputs. Full build copies need
 adequate disk space. Sandboxes must be permitted by the Linux host/container;
 B4 does not attempt to change host security settings or request root access.
 
-## Time ordering and sampling
+## Final checkpoint without a usable timeline
+
+Use `--final-only` on a closed copy. Verify the run identity, completion,
+actual target revision, compiler version, gcov compatibility and build origin
+before replay. The manifest records gcov and gcovr versions, instrumented
+binary and notes digests, the supplied source revision, arguments and timeouts.
+It cannot attest the original compiler or source tree. Keep the build record
+separately. Completion timestamps alone cannot prove a successful exit.
+
+Missing TSV or invalid time values require matching AFL start/update bounds,
+`paths_total` equal to the full queue size and unique contiguous zero-based
+AFL IDs. A present TSV must still enumerate exactly the queue files. Structural
+errors stop replay. In this mode B4 orders by ID, leaves seed elapsed times
+null and labels the single checkpoint with recorded end minus start. This
+labels the closed inventory only. The isolated replay still requires every
+input and the same denominator. It rechecks the final inventory, seed,
+binary and notes digests before publishing. Preserve originals unchanged.
+
+B6 can use the final count under the existing comparability rules. A lone
+checkpoint cannot support P2, time or cost curves. Never substitute bitmap
+occupancy for branch coverage. No calc binary or real profile was tested
+during readiness checks.
+
+## Time ordering and sampling (without `--final-only`)
 
 - Read only `queue_times.tsv`, with the exact `name<TAB>mtime` header. Use decimal
   arithmetic to preserve fractional epoch seconds, including B5 nanoseconds.
@@ -292,7 +315,7 @@ retain the exact measurement command externally and manually verify equal limits
 
 ## Target-aware arguments (integration worktree)
 
-When `--args` is absent, jq uses `. @@`, MuJS uses `@@`, and other targets require
+When `--args` is absent, jq uses `. @@`, MuJS uses `@@`, calc uses stdin, and other targets require
 explicit arguments. Non-jq binaries still require `--binary`. A JSON
 `--target-config` profile can supply `target`, `binary`, and string `args`;
 explicit CLI values win. Target metadata must match the profile. See

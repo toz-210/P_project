@@ -118,16 +118,31 @@ function analytics(run) {
   return `<div class="kpi-grid">${cards}</div><div class="two-col equal">${panel('Token composition','Disjoint token categories used in the cost formula',tokenBody)}${panel('Context levels','Model calls by context expansion level',levelBody)}</div>${methodPanel}${usagePanel(run)}${latency}${panel('Roadblock activity','All calls counted, including failures and retries',table,'','full')}<div class="notice">The log records error outcomes without an error-type field. Timeout, rate-limit and format-error breakdowns cannot be inferred reliably.</div>`;
 }
 const methodKey = run => run.meta.methods && typeof run.meta.methods==='object' ? ['m1','m2','m3','m4','m5'].filter(m=>run.meta.methods[m]===true).join(', ') || 'none' : 'unknown';
-let study=null;
+let study=null, studyPending=false, revision=0;
+function statusLabel(r) {
+  if(r.stale) return 'Delayed snapshot';
+  if(r.state==='completed' && r.runner_status==='absent' && r.meta.exit_code==null) return 'End recorded · exit unverified';
+  return r.state==='completed'?'● Completed':r.state;
+}
 async function refreshStudy() {
+  if(studyPending || !runs.length) return;
+  studyPending=true;
+  const requested=revision;
   try {
     const response=await fetch('/api/comparisons',{cache:'no-store',signal:AbortSignal.timeout(15000)});
-    study=response.ok?await response.json():null;
+    const result=response.ok?await response.json():null;
+    if(requested===revision) study=result;
   } catch {study=null;}
-  if(currentPage==='comparison') render();
+  finally {studyPending=false;}
+  if(currentPage==='comparison') {
+    if(requested!==revision) refreshStudy();
+    else render();
+  }
 }
 function studyPanel(selected) {
-  const cohort=study?.cohorts[Number(selected.key)];
+  const index=study?.keys.indexOf(selected.key);
+  const cohort=selected.stale?null:study?.cohorts[index];
+  const issues=study?.issues[index]||[];
   const pairs=study?.pairs.filter(p=>cohort && p.cohort===cohort && (!$('#m5-only').checked || p.first.startsWith('smart[m5]'))) || [];
   const ratio=(metric,field)=>metric?.[field]==null?'N/A':
     fmt(metric[field],2)+'% · n='+metric.n_first+'/'+metric.n_baseline+
@@ -137,7 +152,8 @@ function studyPanel(selected) {
     row('Normalized C1 reduction',ratio(p.relative.normalized_C1_usd,'reduction_percent'))+
     row('P1 retention',ratio(p.relative.P1_branches,'retention_percent'))).join('');
   return panel('Matched comparisons','B6 independent runs · strict duration and provenance · Smart / HyLLfuzz',
-    body||empty('No matching comparison','Check group availability, actual duration, commit and model.'),'','full');
+    (body||empty('No matching comparison','Check group availability, actual duration, commit and model.'))+
+    issues.map(msg=>row('Selected run · B6',msg)).join(''),'','full');
 }
 function comparison() {
   const selected=runs.find(r=>r.key===activeKey)||runs[0];
@@ -152,25 +168,25 @@ function comparison() {
     let body=empty('No data',`No ${names[fuzzer]} run is loaded for this target.`);
     if(group.length) {
       const matched=new Set(group.map(r=>r.meta.model)).size===1 && new Set(group.map(r=>r.meta.run_id)).size===group.length;
-      const allCosts=matched && group.every(r=>r.state==='completed' && r.metrics?.cost_usd!=null);
-      const allCalls=matched && group.every(r=>r.metrics!=null && r.state==='completed' && r.log_state==='ok');
+      const allCosts=matched && group.every(r=>!r.stale && r.state==='completed' && r.metrics?.cost_usd!=null);
+      const allCalls=matched && group.every(r=>!r.stale && r.metrics!=null && r.state==='completed' && r.log_state==='ok');
       body=`<div class="metric-large">${allCosts?money(group.reduce((n,r)=>n+r.metrics.cost_usd,0)):missing}</div><p class="subtle-note">Total API equivalent cost · ${group.length} loaded run${group.length===1?'':'s'}</p>`+row('Total recorded calls',allCalls?fmt(group.reduce((n,r)=>n+r.metrics.calls,0)):null)+row('Runs with P1 measurement',`${group.filter(r=>r.p1).length} / ${group.length}`);
     }
     return `<section class="panel compare-card ${fuzzer}"><span class="compare-label">${fuzzer==='afl'?'Fuzzer baseline':fuzzer==='hyllfuzz'?'LLM baseline':'Optimized strategy'}</span><h2>${names[fuzzer]}</h2>${methods?`<p class="subtle-note">Methods: ${escapeHtml(methods)}</p>`:''}${body}</section>`;
   }).join('');
-  const table=`<div class="table-wrap"><table><thead><tr><th>Run</th><th>Fuzzer</th><th>Duration</th><th>Calls</th><th>Tokens</th><th>API cost</th><th>P1 branches covered</th><th>Execution / data quality</th></tr></thead><tbody>${relevant.map(r=>`<tr><td class="mono">${escapeHtml(r.label)}</td><td>${show(r.meta.fuzzer)}</td><td>${time(r.duration_sec)}</td><td>${fmt(r.metrics?.calls)}</td><td>${fmt(r.metrics?.tokens.total)}</td><td>${money(r.metrics?.cost_usd)}</td><td>${r.p1?`${fmt(r.p1.covered)} / ${fmt(r.p1.total)} (${fmt(r.p1.percent,2)}%)`:missing}</td><td>${badge(r.state,'neutral')} ${badge(r.runner_status==='absent'?'No B5 status':`B5: ${r.runner_status}`,'neutral')} ${badge(r.warnings.length?'Review warnings':'Available',r.warnings.length?'amber':'')}</td></tr>`).join('')}</tbody></table></div>`;
+  const table=`<div class="table-wrap"><table><thead><tr><th>Run</th><th>Fuzzer</th><th>Duration</th><th>Calls</th><th>Tokens</th><th>API cost</th><th>P1 branches covered</th><th>Execution / data quality</th></tr></thead><tbody>${relevant.map(r=>`<tr><td class="mono">${escapeHtml(r.label)}</td><td>${show(r.meta.fuzzer)}</td><td>${time(r.duration_sec)}</td><td>${fmt(r.metrics?.calls)}</td><td>${fmt(r.metrics?.tokens.total)}</td><td>${money(r.metrics?.cost_usd)}</td><td>${r.p1?`${fmt(r.p1.covered)} / ${fmt(r.p1.total)} (${fmt(r.p1.percent,2)}%)`:missing}</td><td>${badge(statusLabel(r),'neutral')} ${badge(r.runner_status==='absent'?'No B5 status':`B5: ${r.runner_status}`,'neutral')} ${badge(r.warnings.length?'Review warnings':'Available',r.warnings.length?'amber':'')}</td></tr>`).join('')}</tbody></table></div>`;
   const condition=`<div class="table-wrap"><table><thead><tr><th>Run</th><th>Model / base</th><th>Methods</th><th>Cores</th><th>Seed source</th><th>Machine</th><th>Commit</th><th>P1 source</th></tr></thead><tbody>${relevant.map(r=>`<tr><td class="mono">${escapeHtml(r.label)}</td><td>${show(r.meta.model)}<br><span class="muted">${show(r.meta.base_fuzzer)}</span></td><td>${r.meta.methods&&typeof r.meta.methods==='object'?escapeHtml(Object.entries(r.meta.methods).map(([k,v])=>`${k}: ${v===true?'on':'off'}`).join(', ')):missing}</td><td>${show(r.meta.cores)}</td><td>${show(r.meta.seed_dir)}</td><td>${show(r.meta.machine)}</td><td class="mono">${show(r.meta.commit)}</td><td>${show(r.p1?.source)}</td></tr>`).join('')}</tbody></table></div>`;
   return `<div class="notice">Target: <strong>${escapeHtml(target||'No data')}</strong>. Only runs matching the selected target, planned duration, seed path, commit and hardware are shown. Raw totals are not statistical evidence. Smart configurations are separate. Incomplete runs suppress group cost totals. Match model, seeds, hardware, cores and duration before interpreting differences. Missing LLM logs remain “No data”, including AFL-only runs.</div><div class="compare-grid">${cards}</div>${studyPanel(selected)}${panel('Run comparison','P1 requires complete and consistent B4 artifacts; failed runs are excluded',table,'','full')}${panel('Experimental conditions','Inspect the recorded conditions before drawing conclusions',condition,'','full')}`;
 }
 function render() {
   const run=runs.find(r=>r.key===activeKey)||runs[0];
-  if(!run) {$('#content').innerHTML=empty('No experiments loaded');return;}
+  if(!run) {charts=[];$('#run-context').textContent='';$('#diagnostics').hidden=true;$('#content').innerHTML=empty('No experiments loaded');return;}
   const page=pages[currentPage];
   $('#page-title').textContent=page[1];$('#page-subtitle').textContent=page[2];$('#breadcrumb').textContent=page[0];
   document.title=`${page[0]} · HyLL Observatory`;
   document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('active',a.dataset.page===currentPage);if(a.dataset.page===currentPage)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   const fixture=run.synthetic;
-  $('#run-context').innerHTML=(run.configuration.m5_only?badge('M5 ONLY','neutral'):'')+(run.preliminary?badge(run.configuration.m5_only?'Preliminary · n=1 snapshot':'Candidate / preliminary','amber'):'')+badge(run.state==='completed'?'● Completed':`◷ ${run.state}`,'neutral')+badge(run.runner_status==='absent'?'No B5 status':`B5: ${run.runner_status}`,'neutral')+`<span><strong>${escapeHtml(run.meta.target||'No target')}</strong> / ${escapeHtml(run.meta.fuzzer||'No fuzzer')}</span><span class="context-sep"></span><span>Run <strong>${escapeHtml(run.label)}</strong></span><span class="context-sep"></span><span>${escapeHtml(run.meta.start_ts||'Start time unavailable')}</span>`+(fixture?badge('SYNTHETIC FIXTURE','amber'):'')+(run.log_state==='partial'?badge('PARTIAL LOG','amber'):'');
+  $('#run-context').innerHTML=(run.configuration.m5_only?badge('M5 ONLY','neutral'):'')+(run.preliminary?badge(run.configuration.m5_only?'Preliminary · n=1 snapshot':'Candidate / preliminary','amber'):'')+badge(statusLabel(run),run.stale?'amber':'neutral')+badge(run.runner_status==='absent'?'No B5 status':`B5: ${run.runner_status}`,'neutral')+`<span><strong>${escapeHtml(run.meta.target||'No target')}</strong> / ${escapeHtml(run.meta.fuzzer||'No fuzzer')}</span><span class="context-sep"></span><span>Run <strong>${escapeHtml(run.label)}</strong></span><span class="context-sep"></span><span>${escapeHtml(run.meta.start_ts||'Start time unavailable')}</span>`+(fixture?badge('SYNTHETIC FIXTURE','amber'):'')+(run.log_state==='partial'?badge('PARTIAL LOG','amber'):'');
   charts=[];
   $('#content').innerHTML=currentPage==='overview'?overview(run):currentPage==='analytics'?analytics(run):comparison();
   drawCharts();
@@ -179,13 +195,43 @@ function render() {
   $('#diagnostics summary').textContent=`${warnings.length} data quality warning${warnings.length===1?'':'s'} · Valid records remain available`;
   $('#diagnostics ul').innerHTML=warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join('');
 }
+// Retain only a matching display snapshot. B6 always rereads the source files.
+function retainOnReadError(next, previous) {
+  if(!previous) return next;
+  const delayed='Refresh delayed. Last available data shown for unavailable files.';
+  if(!next.meta.run_id && previous.meta.run_id && next.warnings.some(w=>w.startsWith('run_meta.json:'))) {
+    return {...previous, stale:true, warnings:[delayed,...next.warnings]};
+  }
+  if(!next.meta.run_id || next.meta.run_id!==previous.meta.run_id ||
+     next.meta.start_ts!==previous.meta.start_ts) return next;
+  if(!next.plot.length && previous.plot.length) {
+    next.plot=previous.plot;
+    next.stale=true;
+  }
+  if(!Object.keys(next.stats).length && Object.keys(previous.stats).length) {
+    next.stats=previous.stats;
+    if(next.bitmap_percent==null) next.bitmap_percent=previous.bitmap_percent;
+    next.stale=true;
+  }
+  if(['missing','unavailable'].includes(next.log_state) && previous.metrics) {
+    next.metrics=previous.metrics;
+    next.method_analysis=previous.method_analysis;
+    next.stale=true;
+  }
+  if(next.stale) next.warnings.unshift(delayed);
+  return next;
+}
 async function refresh() {
   if(inFlight)return;
   inFlight=true;$('#refresh').disabled=true;
   try {
     const response=await fetch('/api/runs',{cache:'no-store',signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw new Error(`HTTP ${response.status}`);
-    const data=await response.json();runs=data.runs;
+    const data=await response.json();
+    const previous=new Map(runs.map(r=>[r.key,r]));
+    runs=data.runs.map(r=>retainOnReadError(r,previous.get(r.key)));
+    revision++;
+    study=null;
     updatePicker();
     if(currentPage==='comparison') refreshStudy();
     $('#connection-error').hidden=true;
@@ -198,13 +244,19 @@ async function refresh() {
 }
 function updatePicker() {
   const filter=$('#m5-only');
-  filter.disabled=!runs.some(r=>r.configuration.m5_only);
+  const target=$('#target-select'), chosen=target.value;
+  const names=[...new Set(runs.map(r=>r.meta.target).filter(Boolean))].sort();
+  target.innerHTML='<option value="">All targets</option>'+names.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  target.value=names.includes(chosen)?chosen:'';
+  const matches=runs.filter(r=>!target.value || r.meta.target===target.value);
+  filter.disabled=!matches.some(r=>r.configuration.m5_only);
   if(filter.disabled) filter.checked=false;
-  const visible=runs.filter(r=>!filter.checked || r.configuration.m5_only);
+  const visible=matches.filter(r=>!filter.checked || r.configuration.m5_only);
   activeKey=visible.some(r=>r.key===activeKey)?activeKey:visible[0]?.key;
   $('#run-select').innerHTML=visible.map(r=>`<option value="${escapeHtml(r.key)}">${escapeHtml(r.label)}</option>`).join('');
   $('#run-select').value=activeKey;
 }
+$('#target-select').addEventListener('change',()=>{updatePicker();render();});
 $('#m5-only').addEventListener('change',()=>{updatePicker();render();});
 function navigate(){currentPage=location.hash.slice(1) in pages?location.hash.slice(1):'overview';render();if(currentPage==='comparison') refreshStudy();}
 $('#refresh').addEventListener('click',refresh);

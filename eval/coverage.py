@@ -1,6 +1,7 @@
-"""B4: replay timestamped queues in an isolated GCC coverage build."""
+"""B4: replay complete queues in an isolated GCC coverage build."""
 
 import argparse
+from contextlib import nullcontext
 import csv
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -21,6 +22,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval.log_reader import unique_object
+from eval.run_data import execution_status
 
 
 class MeasurementError(Exception):
@@ -63,14 +65,56 @@ def epoch(value):
         raise MeasurementError(f"run_meta.json: invalid timestamp {value!r}: {exc}") from exc
 
 
-def load_queue(out):
-    """Reject ambiguous/missing timestamps instead of guessing or dropping seeds."""
+def final_inventory(out, meta, files):
+    """Cross-check the complete AFL inventory independently of its timestamps."""
+    if not files:
+        raise MeasurementError("empty final queue")
+    stats = out / "master/fuzzer_stats"
+    if stats.is_symlink() or not stats.is_file():
+        raise MeasurementError("untimed final queue requires fuzzer_stats")
+    fields = {}
+    for line in stats.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() in ("paths_total", "start_time", "last_update"):
+            if key.strip() in fields or not value.strip().isdigit():
+                raise MeasurementError("ambiguous fuzzer_stats inventory")
+            fields[key.strip()] = int(value)
+    if fields.get("paths_total") != len(files):
+        raise MeasurementError("paths_total does not match the final queue")
+    if not epoch(meta["start_ts"]) <= fields.get("start_time", -1) <= fields.get("last_update", -1) <= epoch(meta["end_ts"]):
+        raise MeasurementError("fuzzer_stats timestamps do not match the run")
+    result = []
+    for i, name in enumerate(sorted(files)):
+        if not name.startswith(f"id:{i:06d},"):
+            raise MeasurementError("expected contiguous unique AFL queue IDs")
+        result.append((None, name, files[name]))
+    return meta, result
+
+
+def load_queue(out, final_only=False):
+    """Never substitute the filesystem clock for an absent seed observation."""
+    if (out / "run_meta.json").is_symlink():
+        raise MeasurementError("unsafe run metadata")
     meta = read_json(out / "run_meta.json")
     start = epoch(meta.get("start_ts"))
     end = epoch(meta["end_ts"]) if meta.get("end_ts") is not None else None
     if end is not None and end < start:
         raise MeasurementError("run_meta.json: end_ts precedes start_ts")
+    if final_only:
+        if not all(isinstance(meta.get(k), str) and meta[k] for k in ("run_id", "target", "fuzzer")):
+            raise MeasurementError("missing final run identity")
+        if out.parent.name in ("smart", "afl", "hyllfuzz") and (
+                out.parent.parent.name != meta["target"] or out.parent.name != meta["fuzzer"]
+                or meta["run_id"] != f"{meta['target']}-{meta['fuzzer']}-{out.name}"):
+            raise MeasurementError("final run identity does not match its directory")
+        if out.name.isdigit() and "rep" in meta and (
+                type(meta["rep"]) is not int or meta["rep"] != int(out.name)):
+            raise MeasurementError("final run repetition mismatch")
+        if execution_status(out, meta, [])[0] != "completed":
+            raise MeasurementError("final coverage requires a completed run")
     queue = out / "master" / "queue"
+    if queue.is_symlink() or queue.parent.is_symlink():
+        raise MeasurementError("unsafe queue directory")
     if not queue.is_dir():
         raise MeasurementError(f"missing queue directory: {queue}")
     files = {}
@@ -79,9 +123,15 @@ def load_queue(out):
             raise MeasurementError(f"queue symlink is not a regular input: {path.name}")
         if path.is_file():
             files[path.name] = path
-        elif path.name != ".state":
+        elif path.name != ".state" or not path.is_dir():
             raise MeasurementError(f"unexpected queue entry: {path.name}")
+    snapshot = out / "queue_times.tsv"
+    if snapshot.is_symlink() or (snapshot.exists() and not snapshot.is_file()):
+        raise MeasurementError("unsafe queue timestamp snapshot")
+    if final_only and not snapshot.exists():
+        return final_inventory(out, meta, files)
     errors, seeds, names = [], [], set()
+    untimed = False
     try:
         with (out / "queue_times.tsv").open(encoding="utf-8", newline="") as stream:
             rows = csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
@@ -98,6 +148,9 @@ def load_queue(out):
                 if name in names:
                     errors.append(f"queue_times.tsv:{line}: duplicate filename {name!r}")
                 names.add(name)
+                if name not in files:
+                    errors.append(f"queue_times.tsv:{line}: missing queue file {name!r}")
+                    continue
                 try:
                     when = Decimal(stamp)
                     if not when.is_finite() or when < 0:
@@ -105,10 +158,10 @@ def load_queue(out):
                     if when < start or (end is not None and when > end):
                         raise ValueError("mtime outside recorded run interval")
                 except (InvalidOperation, ValueError) as exc:
-                    errors.append(f"queue_times.tsv:{line}: invalid timestamp {stamp!r} {exc}")
-                    continue
-                if name not in files:
-                    errors.append(f"queue_times.tsv:{line}: missing queue file {name!r}")
+                    if final_only:
+                        untimed = True
+                    else:
+                        errors.append(f"queue_times.tsv:{line}: invalid timestamp {stamp!r} {exc}")
                     continue
                 seeds.append((when - start, name, files[name]))
     except (OSError, UnicodeError, csv.Error) as exc:
@@ -117,6 +170,10 @@ def load_queue(out):
         errors.append(f"queue file has no timestamp: {name!r}")
     if errors:
         raise MeasurementError("\n".join(errors))
+    if untimed:
+        return final_inventory(out, meta, files)
+    if final_only and (out / "master/fuzzer_stats").exists():
+        final_inventory(out, meta, files)
     if not seeds:
         raise MeasurementError("queue has no timestamped seeds; no coverage measurement is possible")
     return meta, sorted(seeds, key=lambda seed: (seed[0], seed[1]))
@@ -144,12 +201,13 @@ def executable(value):
     return str(Path(resolved).absolute())
 
 
-def run(command, cwd, env, log, timeout, discard_stdout=False):
+def run(command, cwd, env, log, timeout, discard_stdout=False, stdin_path=None):
     """The PID namespace kills detached children as well when bwrap exits."""
     proc = None
-    with log.open("wb") as stream:
+    source = stdin_path.open("rb") if stdin_path is not None else nullcontext(subprocess.DEVNULL)
+    with source as input_stream, log.open("wb") as stream:
         try:
-            proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+            proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=input_stream,
                                     stdout=subprocess.DEVNULL if discard_stdout else stream,
                                     stderr=stream, start_new_session=True)
             try:
@@ -249,9 +307,13 @@ def measure(args, out, build, destination, meta, seeds, manifest):
             if code != 0 or timed_out:
                 raise MeasurementError(f"cannot identify {name} version; see {log}")
             manifest["tool_versions"][name] = log.read_text(errors="replace").strip()
+            if not manifest["tool_versions"][name]:
+                raise MeasurementError(f"empty {name} version output")
         manifest["isolation"] = "read-only root, private build bind mount; no existing gcda copied"
         manifest["gcno_sha256"] = {str(p.relative_to(sandbox.clone)): digest(p)
                                      for p in sorted(sandbox.clone.rglob("*.gcno"))}
+        if not manifest["gcno_sha256"]:
+            raise MeasurementError("missing instrumented notes in isolated build")
         baseline = sandbox.report(args, reports / "baseline.json", logs / "baseline.log")
         if baseline[0] != 0 or sandbox.profiles():
             raise MeasurementError("isolated baseline is not empty; possible profile contamination")
@@ -276,11 +338,12 @@ def measure(args, out, build, destination, meta, seeds, manifest):
                 env = dict(sandbox.env, GCOV_ERROR_FILE=str(error_file))
                 command = [args.binary, *(arg.replace("@@", str(seed)) for arg in args.target_args)]
                 code, timed_out = run(sandbox.command(command), work, env,
-                                      logs / f"seed-{index:06d}.log", args.timeout_sec, True)
+                                      logs / f"seed-{index:06d}.log", args.timeout_sec, True,
+                                      stdin_path=seed if not args.target_args else None)
                 try:
                     after = sandbox.profiles()
                 except MeasurementError as exc:
-                    manifest["seeds"].append({"name": name, "elapsed_sec": str(elapsed),
+                    manifest["seeds"].append({"name": name, "elapsed_sec": str(elapsed) if elapsed is not None else None,
                         "returncode": code, "timeout": timed_out, "accepted": False,
                         "warnings": [str(exc)]})
                     raise
@@ -301,12 +364,17 @@ def measure(args, out, build, destination, meta, seeds, manifest):
                     reliable = False
                 else:
                     measured += 1
-                manifest["seeds"].append({"name": name, "elapsed_sec": str(elapsed), "sha256": original_hash,
+                manifest["seeds"].append({"name": name, "elapsed_sec": str(elapsed) if elapsed is not None else None, "sha256": original_hash,
                     "returncode": code, "timeout": timed_out, "updated_gcda": changed,
                     "accepted": accepted, "warnings": warnings})
                 for warning in warnings:
                     print(f"[B4] warning: {name}: {warning}", file=sys.stderr)
                 final = index == len(seeds)
+                if args.final_only and not final:
+                    continue
+                if elapsed is None:
+                    # The single CSV checkpoint denotes the recorded run end, never seed creation.
+                    elapsed = epoch(meta["end_ts"]) - epoch(meta["start_ts"])
                 group_done = final or seeds[index][0] != elapsed
                 due = last_sample is None or elapsed - last_sample >= args.interval_sec
                 if not group_done or not (final or (due and not args.final_only)):
@@ -328,6 +396,16 @@ def measure(args, out, build, destination, meta, seeds, manifest):
                 if measured:
                     print(f"[B4] {elapsed}s: {covered}/{total} branches; {index} seeds; reliable={reliable}", flush=True)
                 if final and reliable:
+                    if args.final_only:
+                        if digest(Path(args.binary)) != manifest["binary_sha256"] or any(
+                                digest(sandbox.clone / name) != expected
+                                for name, expected in manifest["gcno_sha256"].items()):
+                            raise MeasurementError("instrumented binary or notes changed during measurement")
+                        current, inventory = load_queue(out, final_only=True)
+                        if current != meta or inventory != seeds or any(
+                                digest(path) != item["sha256"]
+                                for (_, _, path), item in zip(inventory, manifest["seeds"])):
+                            raise MeasurementError("final inventory changed during measurement")
                     # Preserve gcovr's actual JSON, including its format/version.
                     shutil.copyfile(report, destination / "gcovr-summary.json")
         if reliable:
@@ -389,6 +467,23 @@ def options(argv):
     return args
 
 
+def target_arguments(args, meta):
+    """An empty argument vector selects stdin only for the calc profile."""
+    target = meta.get("target")
+    if getattr(args, "profile_target", target) != target:
+        raise MeasurementError("Target profile does not match run metadata")
+    if target == "calc":
+        if args.target_args is not None:
+            raise MeasurementError("calc uses standard input, not file arguments")
+        return []
+    if args.target_args is not None:
+        return args.target_args
+    defaults = {"jq": [".", "@@"], "mujs": ["@@"]}
+    if target not in defaults:
+        raise MeasurementError("--args is required for this target")
+    return defaults[target]
+
+
 def main(argv=None):
     args = options(argv)
     destination = None
@@ -402,14 +497,8 @@ def main(argv=None):
 
     try:
         out, build = args.out.resolve(strict=True), args.gcov_build_dir.resolve(strict=True)
-        meta, seeds = load_queue(out)
-        if getattr(args, "profile_target", meta.get("target")) != meta.get("target"):
-            raise MeasurementError("Target profile does not match run metadata")
-        if args.target_args is None:
-            defaults = {"jq": [".", "@@"], "mujs": ["@@"]}
-            if meta.get("target") not in defaults:
-                raise MeasurementError("--args is required for this target")
-            args.target_args = defaults[meta["target"]]
+        meta, seeds = load_queue(out, final_only=args.final_only)
+        args.target_args = target_arguments(args, meta)
         if not build.is_dir() or not any(build.rglob("*.gcno")):
             raise MeasurementError("gcov build is missing or contains no .gcno files")
         if args.binary is None:
@@ -434,8 +523,9 @@ def main(argv=None):
                          "target_args": args.target_args, "interval_sec": str(args.interval_sec),
                          "gcovr": args.gcovr, "gcov": args.gcov,
                          "original_gcda_ignored": len(list(build.rglob("*.gcda"))),
-                         "start_ts": meta["start_ts"], "timestamp_source": "B5 queue_times.tsv mtimes",
-                         "queue_times_sha256": digest(out / "queue_times.tsv")})
+                         "start_ts": meta["start_ts"], "timestamp_source": ("B5 queue_times.tsv mtimes"
+                         if seeds[0][0] is not None else "Final checkpoint at run end only, seed times unavailable"),
+                         "queue_times_sha256": digest(out / "queue_times.tsv") if (out / "queue_times.tsv").exists() else None})
         for sig in (signal.SIGINT, signal.SIGTERM):
             signal.signal(sig, stop)
         measure(args, out, build, destination, meta, seeds, manifest)

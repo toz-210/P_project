@@ -17,7 +17,7 @@
 <div class="shell">
   <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb">Overview</strong></div><div class="top-actions"><span class="refresh-status" id="refresh-status" role="status">Connecting</span><button id="refresh" class="icon-button" title="Refresh experiment data" aria-label="Refresh experiment data">↻</button></div></header>
   <main>
-    <section class="page-header"><div><div class="eyebrow">EXPERIMENT INTELLIGENCE</div><h1 id="page-title">Experiment overview</h1><p id="page-subtitle">A clear view of coverage, model activity and the cost of discovery.</p></div><div class="run-picker"><label for="run-select">ACTIVE EXPERIMENT</label><select id="run-select" aria-label="Active experiment"><option>Loading experiments…</option></select><label class="m5-filter"><input id="m5-only" type="checkbox"> M5 ONLY</label></div></section>
+    <section class="page-header"><div><div class="eyebrow">EXPERIMENT INTELLIGENCE</div><h1 id="page-title">Experiment overview</h1><p id="page-subtitle">A clear view of coverage, model activity and the cost of discovery.</p></div><div class="run-picker"><label for="run-select">ACTIVE EXPERIMENT</label><select id="target-select" aria-label="Filter by target"><option value="">All targets</option></select><select id="run-select" aria-label="Active experiment"><option>Loading experiments…</option></select><label class="m5-filter"><input id="m5-only" type="checkbox"> M5 ONLY</label></div></section>
     <div id="connection-error" class="alert" role="alert" hidden></div>
     <section id="run-context" class="run-context"></section>
     <div id="content" aria-live="polite"><div class="loading">Reading experiment artifacts…</div></div>

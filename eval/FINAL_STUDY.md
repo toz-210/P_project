@@ -109,12 +109,13 @@ Do not infer them from result, new_edges, input count or the offline replay stud
 
 ## 3. Prioritize final P1
 
-The Dec 13 archives lack queue_times.tsv. In every run one original seed
-predates start_ts. Even a faithful reconstruction would fail the current B4
-time bounds. Obtain verified queue times and agree on initial-seed handling
-before measurement. Never alter mtimes to pass the check. A copied directory
-with timestamps outside the run cannot support a time curve. The current
-profile requires @@ and does not support calc on stdin.
+The Dec 13 archives lack queue_times.tsv and include pre-start seed mtimes.
+For a final checkpoint use the closed-queue checks in
+[COVERAGE_README.md](COVERAGE_README.md). Do not synthesize a TSV to bypass
+the time checks. Keep time-resolved P1, P2 and E1 unavailable until verified
+times and initial-seed handling are agreed. Leave E2 pending independent
+valid P1 and cost comparisons. Calc is a separate case study. Its standard
+input profile is mock-tested only.
 
 Ask A for the exact instrumented executable, notes, matching source/build
 tree, source revision, GCC/gcov versions and approved gcovr version for each
@@ -137,12 +138,12 @@ python3 -m eval.coverage "$ROOT/jq/afl/01" "$JQ_GCOV_BUILD" --binary "$JQ_GCOV_B
 B4 replays the entire queue even in final-only mode. The default sibling
 `01-coverage/` is discovered by B3 and B6. Check `measurement.json` status,
 all seed diagnostics, final CSV, branch numerator and denominator. A missing
-build, rejected timestamps, timeout or failed measurement leaves P1 unavailable.
+build, inconsistent queue, timeout or failed measurement leaves P1 unavailable.
 A recorded zero numerator with a positive consistent denominator is valid.
 Do not round timestamps into the run interval to force a pass. AFL bitmap,
 paths and edges cannot replace P1.
 
-If time permits, collect the time series in a separate destination. Use the
+Only with verified timing, collect the time series in a separate destination. Use the
 same measurement settings for all groups in the comparison. Repeat the
 association flag for every nondefault report. A single final checkpoint
 cannot establish a curve.

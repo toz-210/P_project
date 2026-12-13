@@ -2,8 +2,10 @@
 """Serve the B3 dashboard and read-only experiment snapshots with the stdlib."""
 import argparse
 from functools import partial
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
 from pathlib import Path
 import sys
 from urllib.parse import urlsplit
@@ -19,39 +21,56 @@ ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascri
 
 def discover_runs(root):
     return sorted(path for path in root.glob('*/*/*') if path.is_dir()
-                  and (path.name.isdigit() or (not path.name.startswith('.') and
+                  and (path.name.isdigit() or re.fullmatch(r'm5_[0-9]{2}', path.name) or (not path.name.startswith('.') and
                        not path.name.endswith('-coverage') and (path / 'run_meta.json').is_file()))
                   and path.parent.name in ('afl', 'hyllfuzz', 'smart'))
+
+
+def selected_runs(explicit, results_root):
+    paths = list(explicit)
+    if results_root:
+        paths.extend(discover_runs(results_root))
+    return list(dict.fromkeys(path.resolve() for path in paths))
+
+
+def run_key(root):
+    # Directory order changes as new runs arrive.
+    return sha256(bytes(root)).hexdigest()
 
 
 def comparisons(runs, reports):
     # B6 keeps synthetic and real cohorts separate even when both are visible.
     associations = {root: reports[str(root)].parent for root in runs if str(root) in reports}
     report = analyze(runs, associations, demo=True)
-    return {'cohorts': [run.get('cohort') for run in report['runs']],
+    return {'keys': [run_key(root) for root in runs],
+            'issues': [r['errors'] + r['cost_errors'] + r['coverage_errors'] for r in report['runs']],
+            'cohorts': [run.get('cohort') for run in report['runs']],
             'pairs': [{'cohort': p['cohort'], 'first': p['first'], 'second': p['second'],
                        'relative': p['relative_means']} for p in report['comparisons'] if p['goals']]}
 
 
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, runs, reports=None, **kwargs):
+    def __init__(self, *args, runs, reports=None, results_root=None, **kwargs):
         self.runs = runs
+        self.results_root = results_root
         self.reports = reports or {}
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
         route = urlsplit(self.path).path
+        if route in ('/api/runs', '/api/comparisons'):
+            roots = selected_runs(self.runs, self.results_root)
         if route == '/api/runs':
             snapshots = []
-            for root in self.runs:
+            for root in roots:
                 snapshot = read_run(root, self.reports.get(str(root)))
-                snapshot['key'] = str(len(snapshots))
+                snapshot['key'] = run_key(root)
                 snapshot['label'] = snapshot['meta'].get('run_id') or root.name
                 snapshots.append(snapshot)
-            body = json.dumps({'runs': snapshots}, allow_nan=False).encode()
+            body = json.dumps({'runs': snapshots}, separators=(',', ':'), allow_nan=False).encode()
             mime = 'application/json'
         elif route == '/api/comparisons':
-            body = json.dumps(comparisons(self.runs, self.reports), allow_nan=False).encode()
+            body = json.dumps(comparisons(roots, self.reports), allow_nan=False).encode()
             mime = 'application/json'
         elif route in ASSETS:
             filename, mime = ASSETS[route]
@@ -78,19 +97,19 @@ def main():
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=3000)
     args = parser.parse_args()
-    roots = args.runs
-    if args.results_root:
-        roots += discover_runs(args.results_root)
-    roots = list(dict.fromkeys(path.resolve() for path in roots))
-    if not roots:
-        parser.error('specify at least one output directory or a populated --results-root')
+    if args.results_root and not args.results_root.is_dir():
+        parser.error('--results-root must be a directory')
+    roots = selected_runs(args.runs, args.results_root)
+    if not roots and not args.results_root:
+        parser.error('specify at least one output directory or --results-root')
     reports = {}
     for entry in args.gcov_report:
         directory, sep, filename = entry.partition('=')
         if not sep or Path(directory).resolve() not in roots or not filename:
             parser.error('--gcov-report requires RUN_DIR=FILE for a selected run')
         reports[str(Path(directory).resolve())] = Path(filename).resolve()
-    server = ThreadingHTTPServer((args.host, args.port), partial(Handler, runs=roots, reports=reports))
+    handler = partial(Handler, runs=args.runs, reports=reports, results_root=args.results_root)
+    server = ThreadingHTTPServer((args.host, args.port), handler)
     print(f'Dashboard listening on http://{args.host}:{server.server_port} ({len(roots)} runs)', flush=True)
     try:
         server.serve_forever()
