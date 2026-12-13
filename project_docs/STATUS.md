@@ -48,10 +48,11 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 - **설치·실행 문서 초안**(`project_docs/install.md`): 빈 Ubuntu 22.04에서 jq `afl`·`smart` 5분까지. 깨끗한 환경에서 따라 해 보는 것은 실험이 끝난 뒤
 - **결과가 나오면 바로 볼 것**(`tools/run_summary.py`, A의 빠른 확인용. 공식 값은 정우의 도구). MuJS는 12/14 06시 이후 맥에서:
   ```bash
+  mkdir -p ~/Desktop/results_1212 && tar -xzf ~/Desktop/results_1212.tar.gz -C ~/Desktop/results_1212   # 기준선(한 번만)
   rsync -a wonyo@100.79.183.103:P_project/results/mujs/smart/ ~/Desktop/results_main/mujs/smart/
-  python3 hyllfuzz/agent/tools/run_summary.py --at 60,120,240 ~/Desktop/m5_offline_eval/../results_1212/mujs/hyllfuzz/0? ~/Desktop/results_main/mujs/smart/m5_0?
+  python3 hyllfuzz/agent/tools/run_summary.py --at 60,120,240 ~/Desktop/results_1212/mujs/hyllfuzz/0? ~/Desktop/results_main/mujs/smart/m5_0?
   ```
-  기준선 폴더는 결과 압축본(`~/Desktop/results_1212.tar.gz`)을 푼 곳으로 바꿈. 맥에서 확인한 값이 `incidents.md` 5-8절과 같음(경로, 호출, 토큰, `+cov`, p = 0.008)
+  맥에서 확인한 값이 `incidents.md` 5-8절과 같음(경로, 호출, 토큰, `+cov`, p = 0.008)
 - **PR**: #39(`feat/fast-branch-check` → main, 본 실험 코드와 기록 전부, 설명을 12/13에 갱신, 정우 리뷰 대기), #40(격리 조치, #39 위, Draft, 노트북 확인 뒤 해제)
 - **보고서·발표 재료**(`project_docs/report_material.md`): 배점 항목별 사실·숫자·출처, 실패 결과 표, `[결과]` 자리. 발표 자료나 대본이 아님(중간 평가 감점 사유)
 - **최종 평가(12/17 발표, 제출 12/16)** 배점: 문제 정의·보완 15, 설계·구현 35, 검증·분석 30, 발표·수행 20. 새로 챙길 것
