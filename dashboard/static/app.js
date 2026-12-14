@@ -6,7 +6,7 @@ const money = (value) => value == null ? t('No data') : '$' + Number(value).toFi
 const missing = () => `<span class="missing">${t('No data')}</span>`;
 const show = value => value == null ? missing() : escapeHtml(value);
 const time = (seconds) => seconds == null ? t('No data') : `${Math.floor(seconds / 3600).toString().padStart(2,'0')}:${Math.floor(seconds % 3600 / 60).toString().padStart(2,'0')}:${Math.floor(seconds % 60).toString().padStart(2,'0')}`;
-const pages = {overview:['Overview','Experiment overview','A clear view of coverage, model activity and the cost of discovery.'],analytics:['LLM Analytics','Inside the model activity','Follow every call, token and roadblock across the experiment.'],comparison:['Experiment Comparison','Compare the experiments','Inspect conditions and outcomes across AFL, HyLLfuzz and Smart.']};
+const pages = {overview:['Overview','Experiment overview','A clear view of coverage, model activity and the cost of discovery.'],analytics:['LLM Analytics','Inside the model activity','Follow every call, token and roadblock across the experiment.'],comparison:['Experiment Comparison','Compare the experiments','Inspect conditions and outcomes across AFL, HyLLfuzz and Smart Fuzzer.']};
 let runs = [], activeKey = '0', currentPage = 'overview', inFlight = false, charts = [];
 const empty = (message = 'No data', detail = 'This artifact is not available for the selected experiment.') => `<div class="empty">${escapeHtml(t(message))}<span>${escapeHtml(t(detail))}</span></div>`;
 const panel = (title, subtitle, body, extra = '', cls = '') => `<section class="panel ${cls}"><div class="panel-head"><div><h2>${escapeHtml(t(title))}</h2><p>${escapeHtml(t(subtitle))}</p></div>${extra}</div><div class="panel-body">${body}</div></section>`;
@@ -154,7 +154,7 @@ function studyPanel(selected) {
     row('Project C1 reduction',ratio(p.relative.C1_usd,'reduction_percent'))+
     row('Normalized C1 reduction',ratio(p.relative.normalized_C1_usd,'reduction_percent'))+
     row('P1 retention',ratio(p.relative.P1_branches,'retention_percent'))).join('');
-  return panel('Matched comparisons','B6 independent runs · strict duration and provenance · Smart / HyLLfuzz',
+  return panel('Matched comparisons','B6 independent runs · strict duration and provenance · Smart Fuzzer / HyLLfuzz',
     (body||empty('No matching comparison','Check group availability, actual duration, commit and model.'))+
     issues.map(msg=>row('Selected run · B6',diagnostic(msg))).join(''),'','full');
 }
@@ -179,13 +179,13 @@ function comparison() {
   }).join('');
   const table=`<div class="table-wrap"><table><thead><tr><th>${t('Run')}</th><th>${t('Fuzzer')}</th><th>${t('Duration')}</th><th>${t('Calls')}</th><th>${t('Tokens')}</th><th>${t('API cost')}</th><th>${t('P1 branches covered')}</th><th>${t('Execution / data quality')}</th></tr></thead><tbody>${relevant.map(r=>`<tr><td class="mono">${escapeHtml(r.label)}</td><td>${show(fuzzerName(r.meta.fuzzer))}</td><td>${time(r.duration_sec)}</td><td>${fmt(r.metrics?.calls)}</td><td>${fmt(r.metrics?.tokens.total)}</td><td>${money(r.metrics?.cost_usd)}</td><td>${r.p1?`${fmt(r.p1.covered)} / ${fmt(r.p1.total)} (${fmt(r.p1.percent,2)}%)`:missing()}</td><td>${badge(statusLabel(r),'neutral')} ${badge(r.runner_status==='absent'?'No B5 status':`B5: ${t(r.runner_status)}`,'neutral')} ${badge(r.warnings.length?'Review warnings':'Available',r.warnings.length?'amber':'')}</td></tr>`).join('')}</tbody></table></div>`;
   const condition=`<div class="table-wrap"><table><thead><tr><th>${t('Run')}</th><th>${t('Model / base')}</th><th>${t('Methods')}</th><th>${t('Cores')}</th><th>${t('Seed source')}</th><th>${t('Machine')}</th><th>${t('Commit')}</th><th>${t('P1 source')}</th></tr></thead><tbody>${relevant.map(r=>`<tr><td class="mono">${escapeHtml(r.label)}</td><td>${show(r.meta.model)}<br><span class="muted">${show(r.meta.base_fuzzer)}</span></td><td>${r.meta.methods&&typeof r.meta.methods==='object'?escapeHtml(Object.entries(r.meta.methods).map(([k,v])=>`${k}: ${ko()?(v===true?'켬':'끔'):(v===true?'on':'off')}`).join(', ')):missing()}</td><td>${show(r.meta.cores)}</td><td>${show(r.meta.seed_dir)}</td><td>${show(r.meta.machine)}</td><td class="mono">${show(r.meta.commit)}</td><td>${show(r.p1?.source)}</td></tr>`).join('')}</tbody></table></div>`;
-  return `<div class="notice">${ko()?'대상':'Target'} <strong>${escapeHtml(targetName(target)||t('No data'))}</strong> · ${ko()?'실행 시간, 시드 경로, 커밋, 장비 등 조건이 일치하는 실행만 표시합니다. Smart Fuzzer는 방법별로 구분합니다. 미완료 실행이 있으면 비용 합계를 표시하지 않습니다. LLM 로그가 없는 AFL 등은 데이터 없음으로 표시합니다. 단순 합계로 통계적 유의성을 판단할 수 없습니다.':'Only runs with matching conditions are shown. Raw totals do not establish statistical significance. Smart configurations are separate. Incomplete runs suppress group cost totals. Check model, seeds, hardware, cores and duration. Missing LLM logs display as “No data”, including AFL-only runs.'}</div><div class="compare-grid">${cards}</div>${studyPanel(selected)}${panel('Run comparison','P1 requires complete and consistent B4 artifacts; failed runs are excluded',table,'','full')}${panel('Experimental conditions','Inspect the recorded conditions before drawing conclusions',condition,'','full')}`;
+  return `<div class="notice">${ko()?'대상':'Target'} <strong>${escapeHtml(targetName(target)||t('No data'))}</strong> · ${ko()?'실행 시간, 시드 경로, 커밋, 장비 등 조건이 일치하는 실행만 표시합니다. Smart Fuzzer는 방법별로 구분합니다. 미완료 실행이 있으면 비용 합계를 표시하지 않습니다. LLM 로그가 없는 AFL 등은 데이터 없음으로 표시합니다. 단순 합계로 통계적 유의성을 판단할 수 없습니다.':'Only runs with matching conditions are shown. Raw totals do not establish statistical significance. Smart Fuzzer configurations are separate. Incomplete runs suppress group cost totals. Check model, seeds, hardware, cores and duration. Missing LLM logs display as “No data”, including AFL-only runs.'}</div><div class="compare-grid">${cards}</div>${studyPanel(selected)}${panel('Run comparison','P1 requires complete and consistent B4 artifacts; failed runs are excluded',table,'','full')}${panel('Experimental conditions','Inspect the recorded conditions before drawing conclusions',condition,'','full')}`;
 }
 function render() {
   const run=runs.find(r=>r.key===activeKey)||runs[0];
   const page=pages[currentPage].map(t);
   $('#page-title').textContent=page[1];$('#page-subtitle').textContent=page[2];$('#breadcrumb').textContent=page[0];
-  document.title=`${page[0]} · HyLL Observatory`;
+  document.title=`${page[0]} · Smart Fuzzer`;
   document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('active',a.dataset.page===currentPage);if(a.dataset.page===currentPage)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   if(!run) {
     charts=[];$('#run-context').textContent='';$('#diagnostics').hidden=true;

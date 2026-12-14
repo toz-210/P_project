@@ -62,6 +62,9 @@ def main():
                 expect(page.locator('.kpi-value')).to_have_text(['02:00:00','10','24,566','$0.027426','1.45%'])
                 expect(page.locator('html')).to_have_attribute('lang','ko')
                 expect(page.locator('h1')).to_have_text('실험 개요')
+                expect(page).to_have_title('실험 개요 · Smart Fuzzer')
+                expect(page.get_by_role('link', name='Smart Fuzzer', exact=True)).to_be_visible()
+                expect(page.locator('.main-footer')).to_contain_text('Smart Fuzzer')
                 expect(page.locator('svg.chart title').first).to_contain_text('AFL Bitmap 커버리지')
                 expect(page.locator('circle title').first).to_contain_text('초')
                 page.locator('#target-select').select_option('mujs')
@@ -93,6 +96,7 @@ def main():
                 page.locator('#run-select').select_option(index=0)
                 page.click('#language')
                 expect(page.locator('h1')).to_have_text('Experiment overview')
+                expect(page).to_have_title('Overview · Smart Fuzzer')
                 if args.screenshots:
                     args.screenshots.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(args.screenshots/'overview.png'),full_page=True)

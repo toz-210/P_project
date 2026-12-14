@@ -1,4 +1,4 @@
-# HyLL Observatory — B3 dashboard
+# Smart Fuzzer — B3 dashboard
 
 A read-only experiment dashboard with Overview, LLM Analytics and Experiment
 Comparison views. The dark interface uses navy surfaces, restrained color,
