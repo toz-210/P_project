@@ -84,13 +84,12 @@ def named_m5_rep(path, meta):
     return None
 
 
-def linked_queue(root, log, count):
-    """Audit final queue IDs, never infer a verdict from saved filenames."""
+def call_metadata(root, log):
+    """Match saved calls in completion order, independent of JSONL write order."""
     calls = [r for r in log.records if r['decision'] == 'call']
     files = sorted((root / 'agent/llm_io').glob('call_*_meta.json'))
     if len(files) != len(calls):
         raise ValueError('metadata count does not match calls')
-    owners = {}
     ends = [timestamp(r['ts']) for r in calls]
     if len(set(ends)) != len(ends):
         raise ValueError('ambiguous call timestamps')
@@ -102,7 +101,18 @@ def linked_queue(root, log, count):
                 or meta['call_id'] != index or not number(meta.get('end_time'))
                 or abs(meta['end_time'] - end) > .00101):
             raise ValueError('call identity or completion time mismatch')
+        yield index, call, meta
+
+
+def linked_queue(root, log, count, *, single_seed=False, evidence=None):
+    """Audit final queue IDs. Collect timestamps only for an offline review."""
+    owners, ends = {}, {}
+    for index, call, meta in call_metadata(root, log):
+        if evidence is not None:
+            ends[index] = meta['end_time']
         ids = meta.get('agent_seed_ids')
+        if single_seed and 'agent_seed_ids' not in meta and type(meta.get('agent_seed_id')) is int:
+            ids = [meta['agent_seed_id']]
         if 'agent_seed_ids' not in meta and call['result'] == 'error' and meta.get('agent_seed_id') is None:
             continue
         if not isinstance(ids, list) or not ids or type(meta.get('agent_seed_id')) is not int or meta['agent_seed_id'] != ids[0]:
@@ -111,13 +121,13 @@ def linked_queue(root, log, count):
             if type(seed) is not int or seed < 0 or seed in owners:
                 raise ValueError('invalid or repeated agent ID')
             owners[seed] = index
-    queued = set()
+    queued = {}
     for file in (root / 'agent/queue').iterdir():
         match = re.match(r'^id:([0-9]+),', file.name)
         if not match or file.is_symlink() or not file.is_file() or int(match[1]) in queued:
             raise ValueError('ambiguous agent queue')
-        queued.add(int(match[1]))
-    if queued != owners.keys():
+        queued[int(match[1])] = file
+    if queued.keys() != owners.keys():
         raise ValueError('agent queue differs from metadata')
     imported, cov = set(), set()
     for file in (root / 'master/queue').iterdir():
@@ -127,6 +137,9 @@ def linked_queue(root, log, count):
             if seed not in owners or seed in imported:
                 raise ValueError('unknown or repeated source ID')
             imported.add(seed)
+            if evidence is not None:
+                owner = owners[seed]
+                evidence[seed] = (owner, ends[owner], queued[seed].stat().st_mtime_ns, file.stat().st_mtime_ns)
             if '+cov' in file.name.split(','):
                 cov.add(seed)
     if len(imported) != count:

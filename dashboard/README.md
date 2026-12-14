@@ -34,6 +34,27 @@ unmatched groups cannot support a final comparison. Recorded solved calls
 and imported inputs have separate counts. The English screenshot above uses
 the synthetic fixture.
 
+## 시연과 오류 해결
+
+저장소 루트에서 종료 실험 사본이 있는 폴더를 선택합니다.
+
+```bash
+python3 dashboard/server.py --results-root /absolute/path/to/copied/results --host 127.0.0.1 --port 3000
+```
+
+브라우저에서 `http://127.0.0.1:3000`을 엽니다. 화면 오른쪽에서 대상과 회차를 선택하고 M5 실험만 보기로 단독 실험을 확인합니다. 단일 실행의 n=1 표시는 현재 카드의 범위입니다. 비교 표본 수는 실험 비교에서 별도로 확인합니다. 종료할 때 **이 서버를 시작한 터미널에서 Ctrl+C**를 누릅니다.
+
+| 화면 또는 증상 | 조치 |
+|---|---|
+| 포트 사용 중 | 다른 프로세스를 중단하지 말고 `--port 3001`로 시작한 뒤 주소도 변경합니다. |
+| 불러온 실험이 없음 | 루트 바로 아래에 대상/퍼저/회차가 있는지 확인합니다. 단일 폴더는 `python3 dashboard/server.py /path/to/run`으로 엽니다. |
+| 연결 끊김 또는 갱신 지연 | 서버 터미널과 주소를 확인합니다. 마지막 표시값이 남을 수 있습니다. 탭이 보이는 동안 5초마다 재시도하며 ↻ 버튼으로 즉시 갱신합니다. |
+| 불완전한 로그 | 작성 중인 마지막 줄은 다음 갱신까지 기다립니다. 종료 파일의 손상은 B1로 확인합니다. |
+| API 비용 또는 P1 데이터 없음 | 모델 ID, B4 완료 상태와 실행 ID를 확인합니다. AFL 단독의 LLM 로그 부재는 정상입니다. 미측정을 0으로 해석하지 않습니다. |
+| 기준선이 보이지 않음 | 커밋, 실제 실행 시간, 장비와 설정을 대조합니다. B6의 승인된 예외는 대시보드에 자동 적용되지 않습니다. |
+
+실행 중 카드와 큐 통계는 잠정값입니다. 종료 시각만 있고 종료 코드가 없는 경우 종료 증빙을 확인합니다. 공식 비교는 B6 결과와 제외 사유를 함께 사용합니다. 로그상 해결은 목표 분기의 정확한 해결을 보장하지 않습니다.
+
 ## Run the official fixture
 
 From the repository root:
@@ -187,7 +208,7 @@ sampling; B3 currently rebuilds snapshots from all selected artifacts each poll.
 
 ## B4/B5/m5 compatibility review (2026-12-03)
 
-Result discovery accepts numeric repetitions under afl/hyllfuzz/smart only;
+Discovery includes numeric repetitions, m5_NN and named metadata folders under afl/hyllfuzz/smart;
 `.runner`, `01-coverage` and unrelated directories are excluded. B5 sidecar
 states override a completed-looking end timestamp. Failed, interrupted, running
 and invalid status remain visible with readable diagnostic data. Legacy runs

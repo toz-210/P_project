@@ -109,7 +109,7 @@ def distribution(axes, groups, samples):
                 x = i + (j - (len(runs)-1)/2)*.65/len(runs)
                 y = run['values'][key]
                 ax.scatter(x, y, color=COLORS[i % len(COLORS)], s=50)
-                ax.annotate(str(run['meta']['rep']), (x, y), xytext=(0, 7),
+                ax.annotate(str(run.get('evaluated_rep', run['meta']['rep'])), (x, y), xytext=(0, 7),
                             textcoords='offset points', ha='center', fontsize=9)
         ax.set_xticks(range(len(groups)), labels, fontsize=9)
         ax.set_xlim(-.55, len(groups)-.45)
@@ -158,10 +158,10 @@ def export(report, destination):
                 if not ok:
                     index[name] = 'N/A: no eligible observations or comparison'
                     continue
+                kind = 'SYNTHETIC DEMO' if report['data_kind'] == 'demonstration' else 'Archive · verify provenance'
                 if cond['commit'].startswith('reviewed:'):
                     kind += ' · reviewed commits'
                 fig.text(.06, .91, title, size=21, weight='bold', color='#162e49')
-                kind = 'SYNTHETIC DEMO' if cond['synthetic'] else 'Archive · verify provenance'
                 fig.text(.06, .85, f"{kind}   /   {cond['target']}   /   {cond['duration_sec']} s planned   /   {cid}   /   n = independent runs", size=12)
                 fig.text(.06, .068, 'Project C1: USD 2.50 per million cache writes   /   Normalized: USD 2.00   /   API equivalents, not invoiced charges', size=10)
                 fig.text(.06, .028, 'n < 5 is incomplete. Lines and numbered dots represent individual runs. Imports per call are not a success rate.', size=10)

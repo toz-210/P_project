@@ -17,7 +17,7 @@ or copy one repetition over another.
 sha256sum results_1212.tar.gz
 python3 -m eval.unpack_results results_1212.tar.gz delivery-01 --copy-internal-links
 ROOT=delivery-01
-python3 -m eval.stats "$ROOT" --final-study --png --output-dir review-before-p1
+python3 -m eval.stats "$ROOT" --final-study --submission --output-dir review-before-p1
 ```
 
 Inspect member types, names and uncompressed sizes before unpacking. By
@@ -25,14 +25,15 @@ default the unpacker rejects links, path traversal, special files and duplicate
 files. The Dec 12 bundle contains internal hard links to initial seeds. Only
 after auditing, use the option above to materialize references to prior regular
 members as independent copies. No links are created. Reject external targets,
-symlinks, indirect or forward references. Keep the overlapping jq baseline 01
-from Dec 12 only. The later bundle has the same bytes but changed timestamps.
+symlinks, indirect or forward references. Verify jq baseline 01 in each delivery. Select a single copy with audited timestamps.
+The two earlier copies had matching content but different mtimes. Check the
+corrected delivery independently.
 It preserves regular-file mtimes including nanosecond PAX timestamps where
 available. The separate --snapshot-queue-times flag only creates missing TSVs in the new copy using the B5
 snapshot function. Keep the extraction log. Lost timestamp precision cannot
 be restored. If extraction fails, set aside the partial directory. For data
 already extracted, supply the existing root directly. Multiple disjoint delivery
-roots may be passed to B6. Repeated run identities in a cohort are excluded.
+roots may be passed to B6. Repeated run IDs across conditions are excluded within each data kind.
 Inspect `warnings.txt` before presenting a result.
 
 The final-study filter selects numbered jq and mujs repetitions, 14,400 s
@@ -157,7 +158,7 @@ python3 -m eval.stats "$ROOT" --final-study --coverage "$RUN=series/mujs/afl/01"
 ## 4. Statistics and presentation
 
 ```sh
-python3 -m eval.stats "$ROOT" --final-study --png --output-dir final-review
+python3 -m eval.stats "$ROOT" --final-study --submission --png --output-dir final-review
 python3 dashboard/server.py --results-root "$ROOT"
 ```
 
@@ -215,6 +216,81 @@ or baseline and cannot support comparison figures.
 ```sh
 python3 -m eval.stats eval/fixtures/results --demo --png --output-dir fixture-review
 ```
+
+## Submission checks · 2026-12-14
+
+The optional `--submission` adds two files without changing B2 prices, verdicts
+or B6 goals. All reports must stay outside the result and B4 directories.
+Keep these files local until paths, metadata and experiment identifiers have
+been reviewed for release.
+
+- `report.csv` contains group statistics for C1–C6 (C2 by category), P1, P3,
+  P4 and P6. Smart rows carry comparisons against compatible HyLLfuzz.
+  One sample is one run. Variance uses n−1. Two-sided U uses tied midranks,
+  exact label permutations up to 200,000 assignments, then a tie-corrected
+  normal approximation. A12 is P(Smart > HyLLfuzz) plus half the ties, so
+  smaller favors Smart for cost and larger for P1. A 95% descriptive retention
+  threshold does not establish statistical noninferiority. Check exclusions
+  and missing values before quoting results. Use statistics.json for goals.
+- P2 is the first observed Smart time reaching the matching HyLLfuzz mean
+  final P1. A missing curve or baseline gives unmeasured. A measured curve
+  below that threshold gives not reached. P5 is a per-run histogram of
+  first logged solve attempt numbers, ordered by call completion (ties
+  withhold P5). Do not treat individual attempts or censored times as
+  independent tests. P4 and P5 are limited to final call-only logs.
+  P6 uses AFL's per-run unique_crashes counter, not confirmed unique bugs.
+  Keep calc records in audit.json as a case study, outside the repeated study.
+- `audit.json` retains source path, ID, commit, model, methods, time, C3 by
+  roadblock, exclusion reasons, final queue and timestamp readiness. Use
+  statistics.json for full metadata. A missing final inventory blocks timing
+  attribution. This inventory check runs no programs from the archive.
+- Optional PR #41 `agent/oversize_dropped.jsonl` records require a timezone-aware ts, roadblock,
+  call_NNNNNN.py and integer size > 2048. An absent file gives unknown,
+  an empty file gives zero records, a partial file gives only readable counts
+  and line issues. Identical sizes can represent different drops. No record
+  adds a call, import or solved outcome. All-dropped calls may appear as
+  ordinary errors. Do not infer a cause from the error field alone.
+- Queue diagnostics match saved IDs and metadata times to calls. Each direct
+  input counts once and each associated call at most once, including +cov.
+  Compare [0,600] seconds from the agent file mtime and separately from
+  metadata end_time. File mtimes are proxies. Whole-second mtimes can
+  truncate earlier than completion by less than a second. Check boundary
+  calls and unknown timing. A conflicting clock or missing linkage cannot
+  prove failure. Never overwrite logged P3 or C6. A single M5 call can
+  generate many inputs. One timely import qualifies under the stated rule.
+- A zero-token sonnet error stays unpriced. For a B2 recorded subtotal,
+  linked timeout metadata permits a separate hypothetical total using the
+  median priced call in the same run per missing call. This scenario does
+  not identify the model, establish a charge or restore the run to B6.
+- On this checkout main was 6160b75. PR #39 feb0c5c contains the main-run
+  handoff. PR #40 dd7c058 describes later sandbox changes. PR #41 8320dc3
+  documents the restart. None changes the pinned log or pricing documents.
+  Omit m5_02_oversize, m5_03_aborted, pilots and offline samples. Use only
+  corroborated repetitions 01–05. Never relabel an accident as a regular run.
+
+### MuJS restart sensitivity
+
+By default commits stay separate. With explicit team confirmation use a
+review file only for the documented MuJS Smart restart. The final-study
+filter permits this pair only for named M5 run 01 on the first hash and
+02–05 on the second. Baselines and jq remain separate. All other criteria
+still apply. Save the actual approval reference in place of the placeholder.
+
+```json
+{"mujs":{"approval":"REPLACE WITH ACTUAL REVIEW REFERENCE","commits":["f1f5e0a7708b907224e6152f300aab1f407164ad","750b86174e163babc191083ae4861d0a8c878e9a"]}}
+```
+
+After all five runs arrive, compare the per-cohort results in Bash:
+
+```bash
+python3 -m eval.stats "$ROOT"/mujs/smart/m5_0{1..5} --final-study --reviewed-commits review.json --submission --output-dir with-first
+python3 -m eval.stats "$ROOT"/mujs/smart/m5_0{2..5} --final-study --reviewed-commits review.json --submission --output-dir without-first
+```
+
+Compare like conditions only. Neither invocation approves comparisons across
+baseline revisions. Do not pool means across cohorts. Keep the original raw
+metadata. Note the cap change in the report even if no first-run input
+exceeded 2048 bytes.
 
 ## Release review · 2026-12-12
 

@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from .log_reader import number, read_log, timestamp, unique_object
 from .metrics import summarize
-from .imports import configuration, import_summary
+from .imports import configuration, import_summary, named_m5_rep
 
 
 def read_text(path, warnings, optional=False):
@@ -74,7 +74,7 @@ def execution_status(root, meta, warnings, *, status=None):
     elif status is False:
         return state, 'absent'
     value = status.get('status')
-    rep = meta.get('rep')
+    rep = named_m5_rep(root, meta) or meta.get('rep')
     if not meta and value != 'succeeded' and root.name.isdigit():
         rep = int(root.name)
     if value not in ('running', 'succeeded', 'failed', 'interrupted') or type(status.get('rep')) is not int or status.get('rep') != rep:
@@ -255,7 +255,7 @@ def read_run(directory, gcov_report=None):
     bitmap = numeric((stats.get('bitmap_cvg') or '').removesuffix('%'))
     if bitmap is not None and bitmap > 100:
         bitmap = None
-    preliminary = not root.name.isdigit() or int(root.name) == 0
+    preliminary = not named_m5_rep(root, meta) and (not root.name.isdigit() or int(root.name) == 0)
     inventory = import_summary(root, metrics, log.state == 'ok' and not invalid_identity and
                                all(not meta.get('run_id') or r['run_id'] == meta['run_id'] for r in log.records),
                                log if configuration(meta)['m5_enabled'] else None)

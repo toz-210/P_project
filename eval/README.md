@@ -1,9 +1,36 @@
-# Evaluation tools: B1 and B2
+# P_project 평가 도구 제출 안내
+
+저장소 루트에서 Python 3.10 이상을 사용합니다. 결과는 종료 실험의 사본으로 준비하고 분석 출력은 사본 밖의 새 폴더에 저장합니다. 아래 명령은 실행기나 대상 프로그램을 시작하지 않습니다. 실제 P1 측정은 승인된 별도 Linux 분석 환경에서만 진행합니다.
+
+| 단계 | 실행 또는 확인할 항목 | 문서 |
+|---|---|---|
+| 수신 및 B5 | 압축본 SHA-256, 원본 시각, `run_meta.json`, 종료 증빙, `.runner`, 중복 회차 확인. 실행기를 다시 시작하지 않음 | [B5 실행 기록](RUNNER_README.md) |
+| B1 | 종료 로그의 필수 필드, 중복, 손상, 실행 ID 확인. AFL 단독은 로그 없이 정상 | [검증기](#b1-validate-a-log) |
+| B2 | 공식 API 환산 비용과 토큰, 호출 수 확인. 별칭 소계와 민감도는 공식 비교에서 분리 | [계산기](#b2-calculate-c1-c6) |
+| B4 준비 | `audit.json`에서 최종 큐와 시간표 확인. 실제 측정은 아래 절차와 분리 | [커버리지 사전 조건](COVERAGE_README.md) |
+| B6 | 측정 결과를 연결한 뒤 통계 표, SVG, 선택적 PNG 추출 | [최종 인계](FINAL_STUDY.md) · [통계](STATS_README.md) |
+| B3 | 한국어 기본 화면, 5초 갱신, 단일 실행과 동일 조건 비교 확인 | [시작·종료·오류 대응](../dashboard/README.md) |
+
+```bash
+ROOT=/absolute/path/to/copied/results
+LOG="$ROOT/mujs/smart/m5_01/agent/llm_calls.jsonl"
+python3 -m eval.validate_log "$LOG"
+python3 -m eval.cost "$LOG" --json
+python3 -m eval.stats "$ROOT" --final-study --submission --output-dir audit-before-p1
+# After independent B4 reports have been checked
+python3 -m eval.stats "$ROOT" --final-study --submission --png --output-dir report-after-p1
+python3 dashboard/server.py --results-root "$ROOT" --host 127.0.0.1 --port 3000
+```
+
+대상별로 유효 표본 수와 제외 사유를 먼저 확인합니다. B6 종료 코드 0은 유효한 중심 지표가 하나 이상 있다는 뜻입니다. 실험 전체의 성공을 보증하지 않습니다. `--demo`는 합성 검증용으로만 사용합니다. 발표 전에 로그상 해결, 큐 반입, AFL Bitmap 점유율, gcovr P1을 각각 구분합니다.
+
+## B1 and B2 reference
+
 
 These read-only Python 3.10+ tools use only the standard library and the shared
 B3 reader/metrics implementation. They follow `project_docs/log_format.md` and
 `project_docs/evaluation_metrics.md`; they do not import the fuzzer, execute
-model calls or write to logs/fixtures. B4, B5 and B6 are outside this work.
+model calls or write to logs/fixtures.
 
 ## B1: validate a log
 

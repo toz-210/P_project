@@ -9,6 +9,7 @@ from html import escape
 from itertools import combinations
 import json
 import math
+import re
 from pathlib import Path
 from statistics import mean, median, variance, stdev, quantiles
 import sys
@@ -31,6 +32,8 @@ METRICS = (*COSTS, 'agent_imports', 'imports_per_call', 'usd_per_import',
            'total_tokens', 'C3_calls', 'C4_tokens_per_call', 'C5_usd_per_hour',
            'C6_usd_per_solved', 'P3_solved', 'P1_branches', 'call_error_rate', 'wait_fraction')
 MAX_PERMUTATIONS = 200000
+MUJS_FIRST = 'f1f5e0a7708b907224e6152f300aab1f407164ad'
+SIZE_CAP = '750b86174e163babc191083ae4861d0a8c878e9a'
 
 
 def describe(values, extended=False):
@@ -224,6 +227,9 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, 
         if final_study:
             require(meta['target'] in ('jq', 'mujs') and meta['duration_sec'] == 14400,
                     'Outside final study target or planned duration')
+            require(1 <= (named or meta['rep']) <= 5, 'Outside final study repetition range')
+            require(meta['run_id'] == f"{meta['target']}-{meta['fuzzer']}-{path.name}",
+                    'Final study run ID does not match directory')
             require(meta['fuzzer'] != 'smart' or run['configuration']['m5_only'],
                     'Outside final study: expected M5 alone')
         if 'exit_code' in meta:
@@ -281,7 +287,7 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, 
             require(status.get('status') == 'succeeded' and type(status.get('exit_code')) is int
                     and status['exit_code'] == 0 and type(status.get('launcher_exit_code')) is int
                     and status['launcher_exit_code'] == 0 and type(status.get('rep')) is int
-                    and status.get('rep') == meta['rep'] and time_value(status.get('ended_at')) is not None,
+                    and status.get('rep') == (named or meta['rep']) and time_value(status.get('ended_at')) is not None,
                     'B5 run failed, unfinished or mismatched')
         else:
             run['warnings'].append('B5 sidecar absent; completion is based on run_meta.json')
@@ -384,11 +390,13 @@ def discover(roots):
             for fuzzer in FUZZERS:
                 group = target / fuzzer
                 if group.is_dir():
-                    paths.update(p.resolve() for p in group.iterdir() if p.is_dir() and (p.name.isdigit() or (p / 'run_meta.json').is_file()))
+                    paths.update(p.resolve() for p in group.iterdir() if p.is_dir() and (
+                        p.name.isdigit() or re.fullmatch(r'm5_[0-9]{2}', p.name)
+                        or (p / 'run_meta.json').is_file()))
     return sorted(paths)
 
 
-def apply_review(runs, review):
+def apply_review(runs, review, final_study=False):
     """Only a supplied target-specific review can group listed clean commits."""
     for target, entry in review.items():
         require(isinstance(entry, dict) and isinstance(entry.get('approval'), str)
@@ -398,8 +406,15 @@ def apply_review(runs, review):
                 and all(isinstance(c, str) and len(c) == 40 and
                         all(ch in '0123456789abcdef' for ch in c) for c in commits)
                 and len(commits) == len(set(commits)), 'List distinct full lowercase commit hashes')
+        if final_study:
+            require(target == 'mujs' and set(commits) == {MUJS_FIRST, SIZE_CAP},
+                    'Only the documented MuJS M5 restart pair is reviewed for this final study')
         for run in runs:
             cond = run['conditions']
+            if final_study:
+                rep = run.get('evaluated_rep')
+                if not rep or run['meta']['commit'] != (MUJS_FIRST if rep == 1 else SIZE_CAP):
+                    continue
             if cond and cond['target'] == target and cond['commit'] in commits:
                 cond['commit'] = 'reviewed:' + ','.join(sorted(commits))
                 run['warnings'].append('Explicit commit comparability review: ' + entry['approval'])
@@ -414,12 +429,13 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, f
     if demo:
         warnings.append('SYNTHETIC / DEMONSTRATION ANALYSIS: not evidence from real jq experiments.')
     if reviewed_commits:
-        apply_review(runs, reviewed_commits)
+        apply_review(runs, reviewed_commits, final_study)
     grouped = defaultdict(list)
     identities = defaultdict(list)
     for run in runs:
-        if run['conditions'] is not None:
-            identities[(canonical(run['conditions']), run['group'], run['meta']['run_id'])].append(run)
+        if 'synthetic' in run:
+            # A changed duration, method or commit cannot turn a copy into a new run.
+            identities[(run['synthetic'], run['meta']['run_id'])].append(run)
     for duplicate in identities.values():
         if len(duplicate) > 1:
             for run in duplicate:
@@ -436,7 +452,7 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, f
     if len(models) > 1:
         warnings.append('Model mismatch: separate model groups; cross-model tests/criteria suppressed.')
     for run in runs:
-        if run['conditions'] is not None:
+        if run['conditions'] is not None and not run['errors']:
             grouped[canonical(run['conditions'])].append(run)
     cohorts, comparisons = [], []
     for i, (condition_key, members) in enumerate(sorted(grouped.items()), 1):
@@ -625,6 +641,7 @@ def main(argv=None):
     parser.add_argument('results', nargs='+', type=Path, help='Results roots or explicit run directories')
     parser.add_argument('--output-dir', required=True, type=Path)
     parser.add_argument('--coverage', action='append', default=[], metavar='RUN=REPORT_DIR')
+    parser.add_argument('--submission', action='store_true', help='Add report tables and read-only archive checks')
     parser.add_argument('--png', action='store_true', help='Optional presentation PNGs using Matplotlib')
     parser.add_argument('--reviewed-commits', type=Path,
                         help='Explicit per-target commit sets with an existing team approval reference')
@@ -652,6 +669,9 @@ def main(argv=None):
         review = obj(args.reviewed_commits) if args.reviewed_commits else None
         report = analyze(paths, associations, args.demo, args.duration_tolerance_sec, args.final_study, review)
         write_outputs(report, destination)
+        if args.submission:
+            from eval.submission import write_submission
+            write_submission(report, destination)
         if args.png:
             try:
                 from eval.presentation import export

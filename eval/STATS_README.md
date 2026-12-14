@@ -8,8 +8,8 @@ code. No experiments, replay, gcovr or LLM calls are started.
 
 ## Run
 
-This branch is based on `feat/eval-dashboard`, not on main, because B1-B3 have
-not merged. Run from that checkout:
+Use the integrated B1–B6 checkout. For the submission CSV, queue audit and
+the reviewed restart policy, see [FINAL_STUDY.md](FINAL_STUDY.md).
 
 ```bash
 python3 eval/stats.py results --output-dir analysis/b6
@@ -73,7 +73,7 @@ nonboolean settings are rejected. Baselines must have all methods disabled.
 
 Runs are partitioned into condition cohorts by target, requested duration,
 **actual completed duration**, seed path/source string, commit, machine, cores
-and base fuzzer. All matching is exact: no duration tolerance or inferred
+and base fuzzer. Default matching is exact: no implicit duration tolerance or inferred
 cross-machine equivalence. Differences generate warnings and are not silently
 pooled. Small shutdown-time differences can therefore split real batches; this
 strict policy is visible in the output instead of hiding them. If a cohort
