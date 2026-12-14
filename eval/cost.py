@@ -14,7 +14,7 @@ from eval.log_reader import read_log
 from eval.pricing import policy_info
 from eval.imports import configuration, import_summary
 from eval.method_analysis import analyze_methods
-from eval.metrics import MODEL, PRICE_DATE, PRICES, summarize
+from eval.metrics import verify_timeouts, MODEL, PRICE_DATE, PRICES, summarize
 from eval.run_data import execution_status, read_object, time_value
 
 
@@ -54,6 +54,7 @@ def analyze(log_path, meta_path=None, exclude_first_sec=None):
     path = Path(log_path)
     log = read_log(path)
     meta, duration, errors, notes = load_context(path, meta_path)
+    log = verify_timeouts(log, path.parent.parent if path.parent.name == 'agent' else None, meta)
     metrics = summarize(replace(log, state='partial') if errors else log,
                         meta.get('run_id'), meta.get('model'), duration)
     diagnostics = [*log.warnings, *errors]
@@ -103,6 +104,9 @@ def print_report(report):
     print('Policies: project_5m and normalized (only cache writes change from $2.50 to $2.00 per million).')
     inventory = report['imports']
     subtotal = m.get('recorded_subtotal')
+    if m.get('confirmed_timeouts'):
+        print('Confirmed zero-token timeouts included in C3:', m['confirmed_timeouts'])
+        print('Sensitivity only (same-run non-error component medians):', json.dumps(m['timeout_sensitivity']))
     if subtotal:
         print(f"Recorded-token subtotal: ${subtotal['usd']:.6f} ({subtotal['zero_token_alias_errors']} zero-token aliases)")
         print(subtotal['note'])

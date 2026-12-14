@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
 from .log_reader import number, read_log, timestamp, unique_object
-from .metrics import summarize
+from .metrics import verify_timeouts, summarize
 from .imports import configuration, import_summary, named_m5_rep
 
 
@@ -236,6 +236,7 @@ def read_run(directory, gcov_report=None):
     if not (meta.get('fuzzer') == 'afl' and log.state == 'missing'):
         warnings.extend(log.warnings)
     from .method_analysis import analyze_methods
+    log = verify_timeouts(log, root, meta)
     metrics = summarize(replace(log, state='partial') if invalid_identity else log,
                         meta.get('run_id'), meta.get('model'))
     methods_analysis = analyze_methods(log, duration if state == 'completed' else None,

@@ -56,8 +56,7 @@ def queue_check(root, log, meta):
     if error:
         raise ValueError(error)
     evidence = {}
-    result = linked_queue(root, log, count, single_seed=meta['fuzzer'] == 'hyllfuzz',
-                          evidence=evidence)
+    result = linked_queue(root, log, count, evidence=evidence)
     calls = [row for row in log.records if row['decision'] == 'call']
     start, end = timestamp(meta['start_ts']), timestamp(meta['end_ts'])
     from_save, from_end, uncertain, boundary = set(), set(), set(), set()
@@ -138,6 +137,8 @@ def audit(run):
     if log.state != 'ok' or any(r['run_id'] != meta.get('run_id') for r in log.records):
         out['notes'].append('Log incomplete or run ID mismatch')
         return out
+    if run.get('timeout_sensitivity'):
+        out['timeout_sensitivity'] = run['timeout_sensitivity']
     if run.get('recorded_subtotal'):
         out['recorded_subtotal'] = run['recorded_subtotal']
         try:

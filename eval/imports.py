@@ -104,21 +104,34 @@ def call_metadata(root, log):
         yield index, call, meta
 
 
-def linked_queue(root, log, count, *, single_seed=False, evidence=None):
+def seed_ids(meta):
+    """An explicit plural list takes precedence, including malformed lists."""
+    if 'agent_seed_ids' in meta:
+        ids = meta['agent_seed_ids']
+        if (not isinstance(ids, list) or not ids or
+                ('agent_seed_id' in meta and (type(meta['agent_seed_id']) is not int
+                                              or meta['agent_seed_id'] != ids[0]))):
+            raise ValueError('missing or inconsistent seed list')
+    elif meta.get('agent_seed_id') is not None:
+        ids = [meta['agent_seed_id']]
+    else:
+        return []
+    if any(type(i) is not int or i < 0 for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError('invalid or repeated agent ID')
+    return ids
+
+
+def linked_queue(root, log, count, *, evidence=None):
     """Audit final queue IDs. Collect timestamps only for an offline review."""
     owners, ends = {}, {}
     for index, call, meta in call_metadata(root, log):
         if evidence is not None:
             ends[index] = meta['end_time']
-        ids = meta.get('agent_seed_ids')
-        if single_seed and 'agent_seed_ids' not in meta and type(meta.get('agent_seed_id')) is int:
-            ids = [meta['agent_seed_id']]
-        if 'agent_seed_ids' not in meta and call['result'] == 'error' and meta.get('agent_seed_id') is None:
-            continue
-        if not isinstance(ids, list) or not ids or type(meta.get('agent_seed_id')) is not int or meta['agent_seed_id'] != ids[0]:
+        ids = seed_ids(meta)
+        if not ids and call['result'] != 'error':
             raise ValueError('missing or inconsistent seed list')
         for seed in ids:
-            if type(seed) is not int or seed < 0 or seed in owners:
+            if seed in owners:
                 raise ValueError('invalid or repeated agent ID')
             owners[seed] = index
     queued = {}

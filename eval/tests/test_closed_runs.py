@@ -33,6 +33,41 @@ class ClosedRunTests(unittest.TestCase):
                 suffix = 'example' if queue == 'agent' else f'sync:agent,src:{i:06d},+cov'
                 (folder / f'id:{i:06d},{suffix}').touch()
 
+    def test_single_seed_m5_and_plural_precedence(self):
+        cases.write_json(self.call, dict(call_id=1, end_time=cases.START.timestamp()+20, agent_seed_id=0))
+        cases.write_json(self.call.with_name('call_000002_meta.json'),
+                         dict(call_id=2, end_time=cases.START.timestamp()+30, agent_seed_id=1))
+        r = cost.analyze(self.log)
+        self.assertEqual(r['imports']['linked'], dict(queued_ids=2, import_calls=2, cov_inputs=2, cov_calls=2))
+        from eval.imports import seed_ids
+        self.assertEqual(seed_ids({'agent_seed_ids': [0, 1]}), [0, 1])
+        self.assertEqual(seed_ids(self.details), [0, 1])
+        for bad in ([], None, [True], [0, 0]):
+            with self.assertRaises(ValueError):
+                seed_ids(dict(agent_seed_ids=bad, agent_seed_id=0))
+
+    def test_confirmed_timeout_is_counted_without_assuming_model(self):
+        self.rows[1].update(model='sonnet', output_tokens=0)
+        self.fixture.write_log(self.root, self.rows)
+        file = self.call.with_name('call_000002_meta.json')
+        detail = dict(call_id=2, end_time=cases.START.timestamp()+30, model='sonnet',
+                      error='timeout: no response within 300 s', usage={})
+        cases.write_json(file, detail)
+        m = cost.analyze(self.log)['metrics']
+        self.assertEqual((m['calls'], m['cost_usd'], m['confirmed_timeouts']), (2, 1, 1))
+        self.assertEqual(m['timeout_sensitivity']['hypothetical_usd'], 2)
+        self.assertEqual(read_run(self.root)['metrics']['cost_usd'], 1)
+        r = stats.load_run(self.root, demo=True)
+        self.assertEqual(r['values']['C1_usd'], 1)
+        self.assertEqual(r['cost_events'][-1][1], 1)
+        for change in [dict(usage={'input_tokens': 1}), dict(error='other'), dict(model='other'), dict(end_time=0)]:
+            cases.write_json(file, {**detail, **change})
+            self.assertFalse(cost.analyze(self.log)['valid'])
+        cases.write_json(file, detail)
+        del self.rows[1]['input_tokens']
+        self.fixture.write_log(self.root, self.rows)
+        self.assertFalse(cost.analyze(self.log)['valid'])
+
     def test_named_series_keeps_null_rep_and_separates_candidates(self):
         original = self.meta.read_bytes()
         candidate = self.root.with_name('c_m2')

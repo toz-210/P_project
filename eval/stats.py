@@ -7,6 +7,7 @@ import csv
 from decimal import Decimal, InvalidOperation
 from html import escape
 from itertools import combinations
+from dataclasses import replace
 import json
 import math
 import re
@@ -17,8 +18,8 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from eval.log_reader import LogRead, number, read_log, timestamp
-from eval.metrics import PRICE_DATE, summarize
+from eval.log_reader import number, read_log, timestamp
+from eval.metrics import verify_timeouts, PRICE_DATE, summarize
 from eval.pricing import policy_info
 from eval.imports import configuration, import_summary, named_m5_rep
 from eval.run_data import check_measurement_origin, read_object, synthetic_run, time_value
@@ -187,7 +188,7 @@ def cumulative_cost(log, meta, duration):
             continue
         elapsed = timestamp(row['ts']) - start
         require(0 <= elapsed <= duration, 'Call ts outside completed run; cumulative cost is unavailable')
-        value = summarize(LogRead([row], [], 'ok'), meta['run_id'], meta['model'])['cost_usd']
+        value = summarize(replace(log, records=[row]), meta['run_id'], meta['model'])['cost_usd']
         require(value is not None, 'B2 could not price a call')
         accumulated += Decimal(str(value))
         points.append([elapsed, float(accumulated)])
@@ -295,7 +296,9 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, 
         require(not log.records or {r['run_id'] for r in log.records} == {meta['run_id']}, 'Mixed/mismatched logged run IDs')
         require(sum(r['wait_sec'] for r in log.records if r['decision'] == 'call') / run['duration'] <= .05,
                 'Wait time exceeds 5%: invalid experiment under evaluation section 8')
-        models = {r['model'] for r in log.records if r['decision'] == 'call'}
+        log = verify_timeouts(log, path, meta)
+        models = {r['model'] for r in log.records if r['decision'] == 'call'
+                  and (r['run_id'], r['ts']) not in log.confirmed_timeouts}
         metrics = summarize(log, meta['run_id'], meta.get('model'), run['duration'])
         if metrics and metrics['recorded_subtotal']:
             run['recorded_subtotal'] = metrics['recorded_subtotal']
@@ -317,6 +320,9 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, 
                 run['cost_errors'] += log.warnings + [metrics['cost_reason'] if metrics else 'B2 metrics unavailable']
             else:
                 require(metrics['wait_sec'] / run['duration'] <= .05, 'Wait time exceeds 5%: invalid experiment under evaluation section 8')
+                if metrics['confirmed_timeouts']:
+                    run['timeout_sensitivity'] = metrics['timeout_sensitivity']
+                    run['warnings'].append(f"{metrics['confirmed_timeouts']} confirmed timeout(s) included at recorded zero usage")
                 tokens = metrics['tokens']
                 run['values'].update(C1_usd=metrics['cost_usd'], normalized_C1_usd=metrics['normalized_cost_usd'],
                     imports_per_call=inventory['imports_per_call'], usd_per_import=inventory['usd_per_import'],
@@ -513,6 +519,15 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, f
                         comparison['normalized_goal'] = verdict
                     else:
                         comparison['goals'][metric] = verdict
+                    if metric == 'C1_usd':
+                        def scenario(label):
+                            return [(r.get('timeout_sensitivity', {}) or {}).get('hypothetical_usd')
+                                    if 'timeout_sensitivity' in r else r['values'][metric]
+                                    for r in by_group[label] if r['values'][metric] is not None]
+                        x, y = scenario(a['label']), scenario(b['label'])
+                        if None not in x + y:
+                            comparison['timeout_sensitivity'] = dict(
+                                goal=assess(x, y, metric, compatible), relative=relative_summary(x, y, compatible))
             comparisons.append(comparison)
         cohorts.append(cohort)
     for run in runs:

@@ -2,6 +2,51 @@
 from collections import Counter, defaultdict
 from .pricing import MODEL, PRICE_DATE, PRICES, estimate
 from .log_reader import number
+from .imports import call_metadata
+from dataclasses import replace
+from statistics import median
+from decimal import Decimal
+
+
+def timeout_meta(meta):
+    return (meta.get('model') == 'sonnet' and
+            meta.get('error') == 'timeout: no response within 300 s' and
+            isinstance(meta.get('usage'), dict) and
+            all(type(meta['usage'].get(k, 0)) is int and meta['usage'].get(k, 0) == 0
+                for k in ('input_tokens', 'cache_creation_input_tokens',
+                          'cache_read_input_tokens', 'output_tokens')))
+
+
+def verify_timeouts(log, root, meta):
+    """Attach evidence to a read snapshot without rewriting model IDs or usage."""
+    if (root is None or log.state != 'ok' or meta.get('model') != MODEL or
+            not any(r['model'] == 'sonnet' for r in log.records)):
+        return log
+    try:
+        verified = frozenset((r['run_id'], r['ts']) for _, r, detail in call_metadata(root, log)
+                             if r['run_id'] == meta.get('run_id') and r['model'] == 'sonnet'
+                             and r['result'] == 'error' and timeout_meta(detail)
+                             and all(r[k] == 0 for k in ('input_tokens', 'output_tokens',
+                                                        'cache_read_tokens', 'cache_write_tokens')))
+        return replace(log, confirmed_timeouts=verified)
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+        return log
+
+
+def sensitivity(calls, recorded, count):
+    """Impute each disjoint C2 component, never the total input plus cache."""
+    normal = [r for r in calls if r['model'] == MODEL and r['result'] != 'error']
+    if not normal:
+        return None
+    parts = [dict(uncached=r['input_tokens']-r['cache_write_tokens']-r['cache_read_tokens'],
+                  cache_write=r['cache_write_tokens'], cache_read=r['cache_read_tokens'],
+                  output=r['output_tokens']) for r in normal]
+    tokens = {k: median(row[k] for row in parts) for k in PRICES}
+    unit = estimate({k: Decimal(str(v)) for k, v in tokens.items()}, 'project_5m')
+    return dict(recorded_usd=recorded, confirmed_timeouts=count, normal_calls=len(normal),
+                median_tokens=tokens, imputed_per_call_usd=unit,
+                hypothetical_usd=float(Decimal(str(recorded)) + count * Decimal(str(unit))))
+
 
 def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None):
     records = log.records
@@ -16,7 +61,8 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
     }
     tokens['uncached'] = tokens['input'] - tokens['cache_write'] - tokens['cache_read']
     tokens['total'] = tokens['input'] + tokens['output']
-    models = {r['model'] for r in calls}
+    timeouts = [r for r in calls if (r['run_id'], r['ts']) in log.confirmed_timeouts]
+    models = {r['model'] for r in calls if (r['run_id'], r['ts']) not in log.confirmed_timeouts}
     run_ids = {r['run_id'] for r in records}
     cost_reason = None
     if log.state != 'ok':
@@ -25,7 +71,7 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
         cost_reason = 'Mixed or mismatched run IDs; cost is unavailable.'
     elif len(models) > 1 or (models and expected_model and models != {expected_model}):
         cost_reason = 'Mixed or mismatched models; this run is invalid for cost comparison.'
-    elif calls and models != {MODEL}:
+    elif models and models != {MODEL}:
         cost_reason = 'No configured price for this model.'
     cost = None if cost_reason else estimate(tokens, 'project_5m')
     # Preserve strict model checks. A token subtotal is not an alias resolution.
@@ -37,6 +83,9 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
                     for r in alias_errors)):
         subtotal = {'usd': estimate(tokens, 'project_5m'), 'zero_token_alias_errors': len(alias_errors),
                     'note': 'Recorded tokens only. Unresolved sonnet errors prevent official comparison.'}
+    scenario = None
+    if timeouts and not cost_reason:
+        scenario = sensitivity(calls, cost, len(timeouts))
     results = Counter(r['result'] for r in calls)
     decisions = Counter(r['decision'] for r in records)
     solved = {(r['run_id'], r['roadblock']) for r in records if r['result'] == 'solved'}
@@ -58,7 +107,8 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
             latency.append({'ts': row['ts'], 'elapsed_sec': row['elapsed_sec'],
                             'seconds': row['latency_sec'], 'result': row['result']})
         cumulative.append({'ts': row['ts'], 'elapsed_sec': row['elapsed_sec'], 'calls': count, 'tokens': total})
-    return {'recorded_subtotal': subtotal, 'records': len(records), 'calls': len(calls), 'tokens': tokens,
+    return {'confirmed_timeouts': len(timeouts), 'timeout_sensitivity': scenario,
+            'recorded_subtotal': subtotal, 'records': len(records), 'calls': len(calls), 'tokens': tokens,
             'results': {key: results[key] for key in ('solved', 'unsolved', 'error')},
             'skip': decisions['skip'], 'defer': decisions['defer'],
             'dictionary': {'attempts': decisions['dict'], 'solved': sum(r['decision'] == 'dict' and r['result'] == 'solved' for r in records)},

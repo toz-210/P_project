@@ -21,6 +21,7 @@ class LogRead:
     rejected_records: int = 0
     repeated_records: int = 0
     missing_context_usage: dict = field(default_factory=dict)
+    confirmed_timeouts: frozenset = frozenset()
 
 
 def unique_object(pairs):
