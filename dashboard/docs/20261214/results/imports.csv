@@ -1,0 +1,11 @@
+group,run,calls,direct_imports,cov_calls,cov_inputs,recorded_USD_per_cov_input
+HyLLfuzz,01,197,54,46,46,0.05630634
+HyLLfuzz,02,333,67,58,58,0.07763456
+HyLLfuzz,03,389,126,113,113,0.04695794
+HyLLfuzz,04,341,94,86,86,0.05360377
+HyLLfuzz,05,248,65,59,59,0.05766173
+Smart Fuzzer M5,m5_01,90,326,42,103,0.01286718
+Smart Fuzzer M5,m5_02,147,523,83,167,0.01277379
+Smart Fuzzer M5,m5_03,78,218,36,93,0.01226690
+Smart Fuzzer M5,m5_04,111,402,51,138,0.01266329
+Smart Fuzzer M5,m5_05,66,219,26,75,0.01285379

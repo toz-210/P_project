@@ -6,6 +6,8 @@ responsive cards and SVG charts. It has no runtime packages, CDN resources,
 external fonts, build step or model calls. Python 3.10+ and a modern browser
 are sufficient.
 
+[최종 시연 화면 13장 · 2026-12-14](docs/20261214/README.md) · [MuJS 검증 보고서와 결과표](docs/20261214/REPORT.md)
+
 ![Overview with the official synthetic fixture](docs/overview.png)
 
 ## Display language
