@@ -242,3 +242,19 @@ final queue linkage and shows incomplete model evidence as a subtotal only.
 Use [the evaluation handoff](../eval/FINAL_STUDY.md) for archive and timing
 limitations. The 5-second refresh reads the latest files. It does not
 simulate live activity from a finished run.
+
+## 12월 14일 시연 화면
+
+위 문서 사진은 이전 화면입니다. 현재 기본 화면은 단일 실행을 표시합니다.
+저장소 루트에서 다음처럼 실행하고 브라우저로 http://127.0.0.1:3000 을 엽니다.
+서버를 띄운 터미널에서 Ctrl+C로 종료합니다.
+
+```sh
+python3 dashboard/server.py /path/to/results/mujs/smart/m5_05
+python3 dashboard/server.py /path/to/results/calc/smart/01
+```
+
+- 5초마다 호출 메타데이터를 다시 읽습니다. CLI 사용량의 일반 입력에 캐시 쓰기·읽기를 한 번 더해 전체 입력을 구성합니다. JSONL은 이미 캐시를 포함합니다. 두 자료는 합산하지 않습니다. 메타데이터가 없는 기존 실행은 지연될 수 있는 JSONL로 표시합니다. 누락 또는 손상된 사용량은 합계를 보류합니다.
+- 가로축은 시작 시각부터 설정한 분까지 고정합니다. 상단 수치는 전체 기록 기준입니다. 실행 정보가 없으면 폴더명과 AFL 시각을 사용합니다. 화면의 Edge는 Bitmap 점유율에서 환산하며 P1 판정에 쓰지 않습니다.
+- +cov 비용의 분모는 직접 반입된 +cov 입력 수입니다. 전체 반입 기준 비용은 고급 분석에서 따로 확인합니다. 크래시 시각은 파일 수정 시각입니다. 이름순 마지막 100건의 일반 파일만 최대 512바이트까지 표시합니다. calc의 텍스트는 이스케이프하고 나머지는 HEX로 표시합니다. 외부에 공개하지 마세요.
+- 기존 지표는 LLM 호출 분석 하단의 고급 분석에 있습니다. 실험 비교는 기본적으로 커밋과 시간까지 엄격히 구분합니다. B6의 승인된 MuJS 재시작 예외만 적용하려면 서버에 동일한 `--reviewed-commits REVIEW.json`을 전달합니다. 이때 B6 본 실험 필터가 적용됩니다. 기준선 커밋까지 자동 통합하지 않습니다.

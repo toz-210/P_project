@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eval.run_data import read_run
-from eval.stats import analyze
+from eval.stats import analyze, apply_review, obj
 
 STATIC = Path(__file__).resolve().parent / 'static'
 ASSETS = {'/locale.js': ('locale.js', 'text/javascript'),
@@ -39,11 +39,12 @@ def run_key(root):
     return sha256(bytes(root)).hexdigest()
 
 
-def comparisons(runs, reports):
+def comparisons(runs, reports, review=None):
     # B6 keeps synthetic and real cohorts separate even when both are visible.
     associations = {root: reports[str(root)].parent for root in runs if str(root) in reports}
-    report = analyze(runs, associations, demo=True)
-    return {'keys': [run_key(root) for root in runs],
+    report = analyze(runs, associations, demo=True, final_study=bool(review), reviewed_commits=review)
+    return {'reviewed': bool(review), 'keys': [run_key(root) for root in runs],
+            'priced': [not r['errors'] and r['values']['C1_usd'] is not None for r in report['runs']],
             'issues': [r['errors'] + r['cost_errors'] + r['coverage_errors'] for r in report['runs']],
             'cohorts': [run.get('cohort') for run in report['runs']],
             'pairs': [{'cohort': p['cohort'], 'first': p['first'], 'second': p['second'],
@@ -51,10 +52,11 @@ def comparisons(runs, reports):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, runs, reports=None, results_root=None, **kwargs):
+    def __init__(self, *args, runs, reports=None, results_root=None, review=None, **kwargs):
         self.runs = runs
         self.results_root = results_root
         self.reports = reports or {}
+        self.review = review
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
@@ -71,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps({'runs': snapshots}, separators=(',', ':'), allow_nan=False).encode()
             mime = 'application/json'
         elif route == '/api/comparisons':
-            body = json.dumps(comparisons(roots, self.reports), allow_nan=False).encode()
+            body = json.dumps(comparisons(roots, self.reports, self.review), allow_nan=False).encode()
             mime = 'application/json'
         elif route in ASSETS:
             filename, mime = ASSETS[route]
@@ -97,7 +99,16 @@ def main():
                         help='Associate an existing gcovr --json-summary report with an explicit run directory')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=3000)
+    parser.add_argument('--reviewed-commits', type=Path,
+                        help='Use the B6 final-study filter and only its documented M5 restart review')
     args = parser.parse_args()
+    review = None
+    if args.reviewed_commits:
+        try:
+            review = obj(args.reviewed_commits)
+            apply_review([], review, final_study=True)
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(str(exc))
     if args.results_root and not args.results_root.is_dir():
         parser.error('--results-root must be a directory')
     roots = selected_runs(args.runs, args.results_root)
@@ -109,7 +120,7 @@ def main():
         if not sep or Path(directory).resolve() not in roots or not filename:
             parser.error('--gcov-report requires RUN_DIR=FILE for a selected run')
         reports[str(Path(directory).resolve())] = Path(filename).resolve()
-    handler = partial(Handler, runs=args.runs, reports=reports, results_root=args.results_root)
+    handler = partial(Handler, runs=args.runs, reports=reports, review=review, results_root=args.results_root)
     server = ThreadingHTTPServer((args.host, args.port), handler)
     print(f'Dashboard listening on http://{args.host}:{server.server_port} ({len(roots)} runs)', flush=True)
     try:

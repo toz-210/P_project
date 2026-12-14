@@ -1012,3 +1012,28 @@ tr:last-child td {
   .kpi {padding:14px 11px}
   .compare-card .metric-large {font-size:25px}
 }
+
+/* Single-run monitoring reuses the existing cards and chart panels. */
+.monitor-tools {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px;
+  color:var(--muted); margin:0 0 18px; font-size:13px;
+}
+.monitor-tools strong {font-variant-numeric:tabular-nums; color:var(--text); margin-left:6px}
+.monitor-tools > span {margin-right:auto}
+.monitor-tools select,.monitor-tools input {
+  color:var(--text); background:var(--panel); margin-left:6px; width:auto;
+  padding:6px 10px; border:1px solid var(--border); border-radius:6px;
+}
+.monitor-tools input {width:6em}
+.monitor-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+.crash, #advanced {overflow-wrap:anywhere; font-size:13px; line-height:1.7}
+.crash summary, #advanced > summary {cursor:pointer; padding:10px 0}
+.crash pre {white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%}
+@media (max-width:1120px) {
+  .monitor-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .monitor-grid .kpi:last-child {grid-column:auto}
+}
+@media (max-width:440px) {
+  .monitor-grid .kpi {padding:12px}
+  .monitor-grid .kpi-value {font-size:20px}
+}

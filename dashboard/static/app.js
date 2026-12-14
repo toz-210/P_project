@@ -13,38 +13,49 @@ const panel = (title, subtitle, body, extra = '', cls = '') => `<section class="
 const row = (label, value) => `<div class="stat-row"><span>${escapeHtml(t(label))}</span><strong>${show(value)}</strong></div>`;
 const badge = (text, cls = '') => `<span class="badge ${cls}">${escapeHtml(t(text))}</span>`;
 function kpi(label, value, note, icon, accent = false) { return `<article class="kpi"><div class="kpi-heading">${escapeHtml(t(label))}<span class="kpi-icon" aria-hidden="true">${icon}</span></div><div class="kpi-value ${accent?'mint':''} ${String(value).length>9?'small':''}">${value===t('No data')?missing():escapeHtml(value)}</div><div class="kpi-foot">${escapeHtml(t(note))}</div></article>`; }
-function chart(points, key, label, {color='var(--mint)', percent=false, compact=false, duration=null, step=false} = {}) {
+function chart(points, key, label, {color='var(--mint)', percent=false, compact=false, duration=null, step=false, fixed=null, markers=[]} = {}) {
   if (!points?.length) return empty('No data', ko() ? t(label)+' 기록이 없습니다.' : `No ${label.toLowerCase()} samples have been recorded.`);
   const index = charts.length;
-  charts.push({points,key,label,color,percent,duration,step});
+  charts.push({points,key,label,color,percent,duration,step,fixed,markers});
   return `<svg class="chart ${compact?'compact':''}" data-chart="${index}" role="img" aria-label="${escapeHtml(t(label))}"><title>${escapeHtml(t(label))}</title></svg>`;
 }
 function drawCharts() {
   document.querySelectorAll('[data-chart]').forEach(svg => {
     const spec = charts[Number(svg.dataset.chart)];
     if (!spec) return;
-    const {points,key,label,color,percent,duration,step} = spec;
+    const {key,label,color,percent,duration,step,fixed,markers} = spec;
+    const points=fixed?spec.points.filter(p=>p.elapsed_sec<=fixed):spec.points;
+    const digits=key==='usd'?6:percent?2:0;
     const width = Math.max(260, svg.clientWidth), height = svg.clientHeight || 240;
     const left=48, right=16, top=17, bottom=32, w=width-left-right, h=height-top-bottom;
-    const xmax=Math.max(1,duration||0,...points.map(p=>p.elapsed_sec));
+    const xmax=fixed||Math.max(1,duration||0,...points.map(p=>p.elapsed_sec),...markers.map(m=>m.elapsed_sec||0));
     const maxValue=Math.max(0,...points.map(p=>p[key]));
     const ymax=maxValue===0?1:maxValue*1.15;
     const x = n => left+n/xmax*w, y = n => top+h-n/ymax*h;
     let grid='';
     for(let i=0;i<=4;i++) {
       const v=ymax*i/4, py=y(v), tx=xmax*i/4;
-      const value=percent?fmt(v,2)+'%':(v>=1000?fmt(v/1000,1)+'k':fmt(v,1));
-      grid+=`<line class="grid" x1="${left}" y1="${py}" x2="${width-right}" y2="${py}"/><text x="${left-10}" y="${py+3}" text-anchor="end">${value}</text><text x="${x(tx)}" y="${height-8}" text-anchor="${i===0?'start':i===4?'end':'middle'}">${fmt(tx/60,0)}${ko()?'분':'m'}</text>`;
+      const value=key==='usd'?fmt(v, v<0.01?5:3):percent?fmt(v,2)+'%':(v>=1000?fmt(v/1000,1)+'k':fmt(v,1));
+      grid+=`<line class="grid" x1="${left}" y1="${py}" x2="${width-right}" y2="${py}"/><text x="${left-10}" y="${py+3}" text-anchor="end">${value}</text><text x="${x(tx)}" y="${height-8}" text-anchor="${i===0?'start':i===4?'end':'middle'}">${fmt(tx/60,xmax<240?2:0)}${ko()?'분':'m'}</text>`;
+    }
+    if(!points.length) {
+      svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+      svg.innerHTML=grid+`<text x="${width/2}" y="${height/2}" text-anchor="middle">${t('No data')}</text>`;
+      return;
     }
     let path=step?`M ${x(0)} ${y(0)}`:'';
     points.forEach((p,i) => {path += step?` H ${x(p.elapsed_sec)} V ${y(p[key])}`:` ${i?'L':'M'} ${x(p.elapsed_sec)} ${y(p[key])}`;});
-    if(step) path+=` H ${x(xmax)}`;
+    if(step) path+=` H ${x(Math.min(xmax,Math.max(points.at(-1).elapsed_sec,duration||0)))}`;
     const fill=step?'':`<path d="${path} L ${x(points.at(-1).elapsed_sec)} ${y(0)} L ${x(points[0].elapsed_sec)} ${y(0)} Z" fill="${color}" opacity=".065"/>`;
-    const dots=points.map(p=>`<circle cx="${x(p.elapsed_sec)}" cy="${y(p[key])}" r="3" fill="var(--panel)" stroke="${color}" stroke-width="1.7"><title>${escapeHtml(t(label))} · ${fmt(p.elapsed_sec,1)}${ko()?'초':'s'} · ${fmt(p[key],percent?2:0)}${percent?'%':ko()&&key==='seconds'?'초':''}</title></circle>`).join('');
+    const dots=points.map(p=>`<circle cx="${x(p.elapsed_sec)}" cy="${y(p[key])}" r="3" fill="var(--panel)" stroke="${color}" stroke-width="1.7"><title>${escapeHtml(t(label))} · ${fmt(p.elapsed_sec,1)}${ko()?'초':'s'} · ${fmt(p[key],digits)}${percent?'%':ko()&&key==='seconds'?'초':''}</title></circle>`).join('');
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
-    const last=fmt(points.at(-1)[key],percent?2:0)+(percent?'%':'');
+    const flags=markers.filter(m=>m.elapsed_sec!=null&&m.elapsed_sec<=xmax).map(m=>{
+      const p=points.findLast(point=>point.elapsed_sec<=m.elapsed_sec);
+      return `<circle class="crash-marker" cx="${x(m.elapsed_sec)}" cy="${p?y(p[key]):top}" r="5" fill="var(--amber)" stroke="var(--panel)"><title>${escapeHtml(m.name)} · ${time(m.elapsed_sec)}</title></circle>`;
+    }).join('');
+    const last=fmt(points.at(-1)[key],digits)+(percent?'%':'');
     const description=ko()?`표본 ${points.length}개 · 최종값 ${last}`:`${points.length} samples · final value ${last}`;
-    svg.innerHTML=`<title>${escapeHtml(t(label))} · ${description}</title>${grid}${fill}<path d="${path}" fill="none" stroke="${color}" stroke-width="2.3" stroke-linejoin="round"/>${dots}`;
+    svg.innerHTML=`<title>${escapeHtml(t(label))} · ${description}</title>${grid}${fill}<path d="${path}" fill="none" stroke="${color}" stroke-width="2.3" stroke-linejoin="round"/>${dots}${flags}`;
   });
 }
 function outcomes(m) {
@@ -75,7 +86,62 @@ function finalMetrics(run) {
     row('Minimum interval during stalls',interval)+
     `<p class="subtle-note">${t('Normalized C1 removes the cache-write premium. Imports per call can exceed one. The interval is a configuration hint, not a timing measurement.')}</p>`,'','full');
 }
+let axisMode='auto', customMinutes=60, selectedCrash=null;
+const ui=(kr,en)=>ko()?kr:en;
+function monitorTools(run) {
+  const options=['auto','30','60','120','240','custom'];
+  const labels=ko()?['자동','30분','1시간','2시간','4시간','사용자 지정']:['Auto','30 min','1 hour','2 hours','4 hours','Custom'];
+  return `<div class="monitor-tools"><span>${t('ELAPSED TIME')} <strong>${time(run.duration_sec)}</strong></span>
+    <label>${ui('가로축','Time range')} <select id="axis">${options.map((v,i)=>`<option value="${v}" ${v===axisMode?'selected':''}>${labels[i]}</option>`).join('')}</select></label>
+    ${axisMode==='custom'?`<label><input id="minutes" type="number" min="1" max="10080" value="${customMinutes}"> ${ui('분','min')}</label>`:''}</div>`;
+}
 function overview(run) {
+  const source=run.live, fallback=source.source==='jsonl';
+  const m=fallback?run.metrics:source, tokens=m?.tokens, usd=m?.cost_usd;
+  const crashes=run.crashes, entries=crashes?.items||[];
+  const duration=run.duration_sec, fixed=axisMode==='auto'?null:60*(axisMode==='custom'?customMinutes:Number(axisMode));
+  const edges=run.plot.map(p=>({...p,edges:Math.round(p.bitmap_percent*65536/100)}));
+  const latest=edges.at(-1)?.edges;
+  const provenance=source.mismatch?ui('종료 로그와 불일치','Final log mismatch'):fallback?ui('판정 로그 · 기록 지연 가능','JSONL · delayed records possible'):
+    ui('호출 메타데이터 · 잠정값','Call metadata · provisional');
+  const cards=kpi(ui('누적 API 환산 비용','Cumulative API cost'),money(usd),'C1 · USD','$',true)+
+    kpi('LLM CALLS',fmt(m?.calls),'C3 · '+provenance,'⌁')+
+    kpi(ui('발견한 Edge 추정치','Estimated edges'),fmt(latest),ui('AFL Bitmap 기준 · P1과 별도','AFL bitmap · separate from P1'),'◈')+
+    kpi(ui('저장된 크래시','Saved crashes'),fmt(crashes?.count),ui('AFL 저장 입력 기준','AFL input files'),'△');
+  const edgeTitle=ui('발견한 Edge 추이','Estimated edges over time');
+  const costTitle=ui('누적 비용 추이','Cumulative cost over time');
+  const edge=panel(edgeTitle,ui('AFL Bitmap 비율 × 65,536','AFL bitmap fraction × 65,536'),
+    chart(edges,'edges',edgeTitle,{duration,fixed,markers:entries}),badge(ui('● 크래시','● Crash'),'amber'));
+  const cost=panel(costTitle,ui('호출 종료 시각 기준 · USD','By call completion · USD'),
+    chart(m?.curve||m?.cumulative?.filter(p=>p.usd!=null),'usd',costTitle,{color:'var(--blue)',duration,fixed,step:true}));
+  const details=panel(ui('토큰 및 비용','Tokens and cost'),ui('입력 합계에 캐시 포함','Input includes cache'),
+    row('C2 · '+t('Total tokens'),fmt(tokens?.total))+row(ui('전체 입력','Total input'),fmt(tokens?.input))+
+    row('Uncached input',fmt(tokens?.uncached))+row('Cache write',fmt(tokens?.cache_write))+
+    row('Cache read',fmt(tokens?.cache_read))+row('Output',fmt(tokens?.output))+
+    row(ui('C4 · 호출당 평균 토큰','C4 · Tokens per call'),fmt(m?.average_tokens_per_call,1))+
+    row(ui('C5 · 시간당 비용','C5 · Cost per hour'),money(m?.cost_per_hour_usd)));
+  const imported=fallback?(run.imports.linked||source):source;
+  const imports=panel(ui('신규 커버리지 반입','Coverage imports'),ui('AFL 큐의 +cov 표시 기준','Direct +cov queue entries'),
+    row(ui('+cov 반입 호출 수','Calls with +cov'),fmt(imported?.cov_calls))+
+    row(ui('+cov 반입 입력 수','Inputs with +cov'),fmt(imported?.cov_inputs))+
+    row(ui('+cov 입력 1개당 비용','Cost per +cov input'),money(imported?.cov_inputs && usd!=null?usd/imported.cov_inputs:null))+
+    `<p class="subtle-note">${ui('한 호출에서 입력이 여러 개 반입되어도 호출은 한 번만 셉니다.','Multiple imports from one call count as one call.')}</p>`);
+  const list=entries.map((v,i)=>`<details class="crash" data-index="${i}" ${selectedCrash===run.key+v.name?'open':''}>
+    <summary>${escapeHtml(new Date(v.epoch*1000).toLocaleString(ko()?'ko-KR':'en-US'))} · ${escapeHtml(v.name)} · ${fmt(v.size)} B</summary>
+    <small>${v.encoding}${v.truncated?ui(' · 앞 512바이트',' · first 512 bytes'):''}</small><pre>${escapeHtml(v.preview)}</pre></details>`).join('');
+  const crashPanel=panel(ui('크래시 입력','Crash inputs'),ui('파일 수정 시각 · 고유 취약점 수와 다릅니다. 최대 100건 표시','File modification time · not unique vulnerabilities. Up to 100 files'),
+    list||`<p class="subtle-note">${crashes?ui('저장된 크래시가 없습니다.','No saved crashes.'):t('No data')}</p>`,'','full');
+  const notices=[];
+  if(source.partial) notices.push(ui('호출 기록이 불완전하거나 모델이 확인되지 않아 비용 합계를 보류합니다.','Incomplete metadata or unverified pricing. Cost withheld.'));
+  if(source.mismatch) notices.push(ui('종료 로그와 호출 메타데이터가 다릅니다. 공식 결과는 B2에서 확인하세요.','Final log and metadata disagree. Verify with B2.'));
+  if(fixed && Math.max(duration||0,latest==null?0:edges.at(-1).elapsed_sec)>fixed)
+    notices.push(ui('그래프에는 선택한 초기 구간만 표시합니다. 상단 지표는 전체 실행 기준입니다.','Charts show the selected initial window. Cards cover the entire run.'));
+  return monitorTools(run)+`<div class="kpi-grid monitor-grid">${cards}</div>`+
+    notices.map(n=>`<div class="notice">${n}</div>`).join('')+
+    `<div class="two-col equal">${edge}${cost}</div><div class="two-col equal">${details}${imports}</div>`+crashPanel;
+}
+
+function archivedOverview(run) {
   const m=run.metrics;
   const partial=run.log_state==='partial';
   const cards=kpi('ELAPSED TIME',time(run.duration_sec),run.state==='completed'?'Completed timestamps · Check B5 status':ko()?`실행 상태 · ${t(run.state)}`:`Execution: ${run.state}`,'◷')+
@@ -155,6 +221,7 @@ function studyPanel(selected) {
     row('Normalized C1 reduction',ratio(p.relative.normalized_C1_usd,'reduction_percent'))+
     row('P1 retention',ratio(p.relative.P1_branches,'retention_percent'))).join('');
   return panel('Matched comparisons','B6 independent runs · strict duration and provenance · Smart Fuzzer / HyLLfuzz',
+    (study?.reviewed?badge(ui('B6 본 실험 필터 · MuJS M5 재시작 예외','B6 final study · MuJS M5 restart exception'),'amber'):'')+
     (body||empty('No matching comparison','Check group availability, actual duration, commit and model.'))+
     issues.map(msg=>row('Selected run · B6',diagnostic(msg))).join(''),'','full');
 }
@@ -162,7 +229,9 @@ function comparison() {
   const selected=runs.find(r=>r.key===activeKey)||runs[0];
   const target=selected?.meta.target;
   const conditionKey=r=>JSON.stringify(['target','duration_sec','seed_dir','commit','machine','cores','base_fuzzer'].map(k=>r.meta[k]??null).concat([r.synthetic,r.preliminary ? r.meta.run_id : null,r.duration_sec,r.reproducibility?.source_sha256??null,r.reproducibility?.explicit_parameters??null]));
-  const relevant=runs.filter(r=>r.meta.target===target && conditionKey(r)===conditionKey(selected) &&
+  const cohort=r=>study?.cohorts[study.keys.indexOf(r.key)];
+  const match=r=>cohort(selected)?cohort(r)===cohort(selected):conditionKey(r)===conditionKey(selected);
+  const relevant=runs.filter(r=>r.meta.target===target && match(r) &&
     (!$('#m5-only').checked || r.meta.fuzzer!=='smart' || r.configuration.m5_only));
   const smartMethods=[...new Set(relevant.filter(r=>r.meta.fuzzer==='smart').map(methodKey))].sort();
   const cards=[['afl',null],['hyllfuzz',null],...(smartMethods.length?smartMethods:['unknown']).map(m=>['smart',m])].map(([fuzzer,methods])=> {
@@ -170,7 +239,7 @@ function comparison() {
     const names={afl:'AFL',hyllfuzz:'HyLLfuzz',smart:'Smart Fuzzer'};
     let body=empty('No data',ko()?`선택한 조건에 맞는 ${names[fuzzer]} 실행이 없습니다.`:`No ${names[fuzzer]} run matches these conditions.`);
     if(group.length) {
-      const matched=new Set(group.map(r=>r.meta.model)).size===1 && new Set(group.map(r=>r.meta.run_id)).size===group.length;
+      const matched=(!study || group.every(r=>cohort(r) && study.priced[study.keys.indexOf(r.key)])) && new Set(group.map(r=>r.meta.model)).size===1 && new Set(group.map(r=>r.meta.run_id)).size===group.length;
       const allCosts=matched && group.every(r=>!r.stale && r.state==='completed' && r.metrics?.cost_usd!=null);
       const allCalls=matched && group.every(r=>!r.stale && r.metrics!=null && r.state==='completed' && r.log_state==='ok');
       body=`<div class="metric-large">${allCosts?money(group.reduce((n,r)=>n+r.metrics.cost_usd,0)):missing()}</div><p class="subtle-note">${ko()?`API 환산 비용 합계 · 실행 ${group.length}회`:`Total API equivalent cost · ${group.length} loaded run${group.length===1?'':'s'}`}</p>`+row('Total recorded calls',allCalls?fmt(group.reduce((n,r)=>n+r.metrics.calls,0)):null)+row('Runs with P1 measurement',`${group.filter(r=>r.p1).length} / ${group.length}`);
@@ -182,6 +251,8 @@ function comparison() {
   return `<div class="notice">${ko()?'대상':'Target'} <strong>${escapeHtml(targetName(target)||t('No data'))}</strong> · ${ko()?'실행 시간, 시드 경로, 커밋, 장비 등 조건이 일치하는 실행만 표시합니다. Smart Fuzzer는 방법별로 구분합니다. 미완료 실행이 있으면 비용 합계를 표시하지 않습니다. LLM 로그가 없는 AFL 등은 데이터 없음으로 표시합니다. 단순 합계로 통계적 유의성을 판단할 수 없습니다.':'Only runs with matching conditions are shown. Raw totals do not establish statistical significance. Smart Fuzzer configurations are separate. Incomplete runs suppress group cost totals. Check model, seeds, hardware, cores and duration. Missing LLM logs display as “No data”, including AFL-only runs.'}</div><div class="compare-grid">${cards}</div>${studyPanel(selected)}${panel('Run comparison','P1 requires complete and consistent B4 artifacts; failed runs are excluded',table,'','full')}${panel('Experimental conditions','Inspect the recorded conditions before drawing conclusions',condition,'','full')}`;
 }
 function render() {
+  const editing=document.activeElement?.id==='minutes' && currentPage==='overview';
+  const draft=editing?$('#minutes').value:null;
   const run=runs.find(r=>r.key===activeKey)||runs[0];
   const page=pages[currentPage].map(t);
   $('#page-title').textContent=page[1];$('#page-subtitle').textContent=page[2];$('#breadcrumb').textContent=page[0];
@@ -193,9 +264,24 @@ function render() {
     return;
   }
   const fixture=run.synthetic;
-  $('#run-context').innerHTML=(run.configuration.m5_only?badge('M5 ONLY','neutral'):'')+(run.preliminary?badge('Candidate / preliminary','amber'):run.configuration.m5_only?badge('Preliminary · n=1 snapshot','amber'):'')+badge(statusLabel(run),run.stale?'amber':'neutral')+badge(run.runner_status==='absent'?'No B5 status':`B5: ${t(run.runner_status)}`,'neutral')+`<span><strong>${escapeHtml(targetName(run.meta.target)||t('No target'))}</strong> / ${escapeHtml(fuzzerName(run.meta.fuzzer)||t('No fuzzer'))}</span><span class="context-sep"></span><span>${t('Run')} <strong>${escapeHtml(run.label)}</strong></span><span class="context-sep"></span><span>${escapeHtml(run.meta.start_ts||t('Start time unavailable'))}</span>`+(fixture?badge('SYNTHETIC FIXTURE','amber'):'')+(run.log_state==='partial'?badge('PARTIAL LOG','amber'):'');
+  $('#run-context').innerHTML=(run.configuration.m5_only?badge('M5 ONLY','neutral'):'')+(run.preliminary?badge('Candidate / preliminary','amber'):run.meta.inferred_path?badge(ui('폴더 기준','From folder'),'amber'):'')+badge(statusLabel(run),run.stale?'amber':'neutral')+badge(run.runner_status==='absent'?'No B5 status':`B5: ${t(run.runner_status)}`,'neutral')+`<span><strong>${escapeHtml(targetName(run.meta.target)||t('No target'))}</strong> / ${escapeHtml(fuzzerName(run.meta.fuzzer)||t('No fuzzer'))}</span><span class="context-sep"></span><span>${t('Run')} <strong>${escapeHtml(run.meta.inferred_path&&/^\d+$/.test(run.label)?ui(Number(run.label)+'회차','Run '+Number(run.label)):run.label)}</strong></span><span class="context-sep"></span><span>${escapeHtml(run.meta.start_ts||t('Start time unavailable'))}</span>`+(fixture?badge('SYNTHETIC FIXTURE','amber'):'')+(run.log_state==='partial'?badge('PARTIAL LOG','amber'):'');
+
+  const expanded=$('#advanced')?.open;
   charts=[];
-  $('#content').innerHTML=currentPage==='overview'?overview(run):currentPage==='analytics'?analytics(run):comparison();
+  $('#content').innerHTML=currentPage==='overview'?overview(run):currentPage==='analytics'?
+    analytics(run)+`<details id="advanced" ${expanded?'open':''}><summary>${ui('고급 분석 · 판정 로그 및 실행 상세','Advanced · verdict log and run details')}</summary>${archivedOverview(run)}</details>`:comparison();
+  if($('#advanced')) $('#advanced').ontoggle=drawCharts;
+  if($('#axis')) $('#axis').onchange=e=>{axisMode=e.target.value;render();};
+  if(editing && $('#minutes')) {$('#minutes').value=draft;$('#minutes').focus({preventScroll:true});}
+  if($('#minutes')) $('#minutes').onchange=e=>{
+    if(e.target.value && e.target.checkValidity())customMinutes=Number(e.target.value);
+    e.target.blur();render();
+  };
+  document.querySelectorAll('.crash').forEach(el=>el.ontoggle=()=>{
+    const id=run.key+run.crashes.items[Number(el.dataset.index)].name;
+    if(el.open) selectedCrash=id;
+    else if(selectedCrash===id)selectedCrash=null;
+  });
   drawCharts();
   const warnings=currentPage==='comparison'?runs.filter(r=>r.meta.target===run.meta.target).flatMap(r=>r.warnings.map(w=>`${r.label}: ${diagnostic(w)}`)):run.warnings.map(diagnostic);
   $('#diagnostics').hidden=!warnings.length;

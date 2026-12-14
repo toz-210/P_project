@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
 from .log_reader import number, read_log, timestamp, unique_object
+from .monitor import crash_list, live_calls
 from .metrics import verify_timeouts, summarize
 from .imports import configuration, import_summary, named_m5_rep
 
@@ -264,7 +265,12 @@ def read_run(directory, gcov_report=None):
         warnings.append(inventory['link_warning'])
     if metrics and metrics['recorded_subtotal']:
         warnings.append(metrics['recorded_subtotal']['note'])
-    return {'imports': inventory, 'configuration': configuration(meta, runner.get('reproducibility')),
+    if not (root / 'run_meta.json').exists() and root.parent.name in ('smart','afl','hyllfuzz'):
+        meta.update(target=root.parent.parent.name, fuzzer=root.parent.name,
+                    rep=root.name, inferred_path=True)
+    live = live_calls(root, start, duration, meta, log, metrics, inventory)
+    crashes = crash_list(root, start, meta.get('target') == 'calc')
+    return {'live': live, 'crashes': crashes, 'imports': inventory, 'configuration': configuration(meta, runner.get('reproducibility')),
             'synthetic': synthetic_run(root, meta), 'preliminary': preliminary, 'reproducibility': runner.get('reproducibility'), 'meta': meta, 'state': state, 'runner_status': runner_status, 'duration_sec': duration,
             'stats': stats, 'bitmap_percent': bitmap if bitmap is not None else (plot[-1]['bitmap_percent'] if plot else None),
             'plot': plot, 'queue': queue, 'log_state': log.state, 'metrics': metrics,

@@ -92,6 +92,7 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
     roadblocks = defaultdict(lambda: {'calls': 0, 'solved': 0, 'errors': 0, 'tokens': 0})
     levels = Counter()
     cumulative, count, total = [], 0, 0
+    running_cost = Decimal(0)
     latency = []
     for row in records:
         if row['decision'] == 'call':
@@ -106,7 +107,13 @@ def summarize(log, expected_run_id=None, expected_model=None, duration_sec=None)
             levels[str(row['context_level']) if row['context_level'] is not None else 'disabled'] += 1
             latency.append({'ts': row['ts'], 'elapsed_sec': row['elapsed_sec'],
                             'seconds': row['latency_sec'], 'result': row['result']})
-        cumulative.append({'ts': row['ts'], 'elapsed_sec': row['elapsed_sec'], 'calls': count, 'tokens': total})
+            if cost is not None:
+                component = dict(uncached=row['input_tokens']-row['cache_write_tokens']-row['cache_read_tokens'],
+                                 cache_write=row['cache_write_tokens'], cache_read=row['cache_read_tokens'],
+                                 output=row['output_tokens'])
+                running_cost += Decimal(str(estimate(component, 'project_5m')))
+        cumulative.append({'ts': row['ts'], 'elapsed_sec': row['elapsed_sec'], 'calls': count, 'tokens': total,
+                           'usd': float(running_cost) if cost is not None else None})
     return {'confirmed_timeouts': len(timeouts), 'timeout_sensitivity': scenario,
             'recorded_subtotal': subtotal, 'records': len(records), 'calls': len(calls), 'tokens': tokens,
             'results': {key: results[key] for key in ('solved', 'unsolved', 'error')},
