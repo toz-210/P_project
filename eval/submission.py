@@ -238,11 +238,48 @@ def write_submission(report, destination):
         if r['errors']:
             rows.append(dict(target=r['meta'].get('target'), run_id=r['meta'].get('run_id'),
                              metric='excluded', source=r['path'], reason=' | '.join(r['errors'])))
-    with (destination / 'report.csv').open('x', newline='', encoding='utf-8-sig') as f:
-        writer = csv.DictWriter(f, fieldnames='data_kind target cohort group metric n mean median sample_variance baseline n_baseline U p_two_sided A12 run_id value baseline_P1 source reason'.split(), restval='N/A')
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(dict(data_kind=kind, **{k:v for k,v in row.items() if v is not None}))
+    # Keep the full research table available independently of the talk scope.
+    public = [r for r in rows if not r['metric'].startswith(('P3_', 'P4_', 'P5_', 'C6_'))
+              and (not r['metric'].startswith('P6_') or r['target'] == 'calc')]
+    for cohort in report['cohorts']:
+        common = dict(target=cohort['conditions']['target'], cohort=cohort['id'])
+        for g in cohort['groups']:
+            group = dict(common, group=g['label'])
+            delta = g.get('afl_comparison')
+            if delta:
+                for key in ('delta_branches', 'E2'):
+                    public.append(dict(group, metric=key, value=delta[key], n=delta['n'],
+                                       baseline='afl', n_baseline=delta['n_afl'],
+                                       reason=delta.get('reason', delta['basis'])))
+            for path in g['run_paths']:
+                r = runs[path]
+                if r['meta']['fuzzer'] == 'afl':
+                    continue
+                link = checks[path].get('queue_check', {})
+                n, cost = link.get('cov_inputs'), r['values']['C1_usd']
+                for key, value in [('cov_calls', link.get('cov_calls')), ('cov_inputs', n),
+                                   ('usd_per_cov_input', cost/n if n and cost is not None else None)]:
+                    public.append(dict(group, run_id=r['meta']['run_id'], metric=key, value=value))
+        for pair in report['comparisons']:
+            if pair['cohort'] != cohort['id'] or not pair['goals']:
+                continue
+            for key, field in [('C1_usd', 'reduction_percent'), ('P1_branches', 'retention_percent'),
+                               ('timeout_sensitivity', 'reduction_percent')]:
+                if key == 'timeout_sensitivity':
+                    if key not in pair:
+                        continue
+                    goal, rel = pair[key]['goal'], pair[key]['relative']
+                else:
+                    goal, rel = pair['goals'][key], pair['relative_means'][key]
+                public.append(dict(common, group=pair['first'], baseline=pair['second'], metric=key+'_'+field,
+                                   value=rel[field], n=goal['n_smart'], n_baseline=goal['n_hyllfuzz'],
+                                   reason=goal['status']+' | '+goal['reason']))
+    for name, records in [('report.csv', rows), ('presentation.csv', public)]:
+        with (destination / name).open('x', newline='', encoding='utf-8-sig') as f:
+            writer = csv.DictWriter(f, fieldnames='data_kind target cohort group metric n mean median sample_variance baseline n_baseline U p_two_sided A12 run_id value baseline_P1 source reason'.split(), restval='N/A')
+            writer.writeheader()
+            for row in records:
+                writer.writerow(dict(data_kind=kind, **{k:v for k,v in row.items() if v is not None}))
     payload = dict(data_kind=kind, runs=list(checks.values()),
                    note='Diagnostic evidence only. M5 may generate multiple inputs per call. One timely import suffices. Logged P3 and C6 are unchanged. Queue counts use archived mtimes. P6 uses the AFL unique_crashes counter. Root causes remain unverified.')
     (destination / 'audit.json').write_text(json.dumps(payload, indent=2, allow_nan=False) + '\n', encoding='utf-8')

@@ -131,6 +131,26 @@ class SubmissionTest(unittest.TestCase):
         self.f.change_json(p/'agent/llm_io/call_000002_meta.json',error='unknown')
         self.assertNotIn('timeout_sensitivity',submission.audit(r))
 
+    def test_public_scope_and_count_difference(self):
+        for rep in (1, 2):
+            self.f.make_run('afl', rep, covered=80)
+            self.f.make_run('hyllfuzz', rep, covered=100)
+            self.f.make_run('smart', rep, covered=95, cost=.5)
+        report = stats.analyze(stats.discover([self.f.results]), demo=True)
+        self.f.output.mkdir()
+        submission.write_submission(report, self.f.output)
+        with (self.f.output/'presentation.csv').open(encoding='utf-8-sig') as stream:
+            rows = {r['metric']:r for r in csv.DictReader(stream) if r['group'].startswith('smart')}
+        self.assertFalse(any(k.startswith(('P3_', 'P4_', 'P5_', 'C6_')) for k in rows))
+        self.assertEqual(float(rows['delta_branches']['value']), 15)
+        self.assertEqual(float(rows['E2']['value']), 30)
+        self.assertEqual(float(rows['P1_branches_retention_percent']['value']), 95)
+        from eval.presentation import draw
+        from unittest.mock import MagicMock
+        for number in (13, 14):
+            self.assertTrue(draw(MagicMock(), number, report['cohorts'][0]['groups'], [], []))
+        self.assertFalse(draw(MagicMock(), 15, [], [], report['comparisons']))
+
     def test_report_and_timed_crossing(self):
         for rep in (1,2):
             for kind in ('smart','hyllfuzz'):

@@ -426,6 +426,30 @@ def apply_review(runs, review, final_study=False):
                 run['warnings'].append('Explicit commit comparability review: ' + entry['approval'])
 
 
+def afl_comparison(groups, by_group):
+    """Compare aggregate counts only. B4 summaries carry no branch identities."""
+    afl = next((g for g in groups if g['fuzzer'] == 'afl'), None)
+    for group in groups:
+        if group['fuzzer'] == 'afl':
+            continue
+        item = group['afl_comparison'] = dict(delta_branches=None, E2=None,
+            basis='Difference of mean covered branch counts, not a set difference',
+            n_afl=afl['metrics']['P1_branches']['n'] if afl else 0,
+            n=group['metrics']['P1_branches']['n'])
+        if not (afl and group['coverage_signature'] and
+                group['coverage_signature'] == afl['coverage_signature']):
+            item['reason'] = 'Missing AFL or incompatible B4 evidence'
+            continue
+        delta = group['metrics']['P1_branches']['mean'] - afl['metrics']['P1_branches']['mean']
+        item['delta_branches'] = delta
+        costs = [r['values']['C1_usd'] for r in by_group[group['label']]
+                 if r['values']['P1_branches'] is not None]
+        if costs and None not in costs and mean(costs) > 0:
+            item['E2'] = delta / mean(costs)
+        else:
+            item['reason'] = 'Matching C1 unavailable or zero'
+
+
 def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, final_study=False,
             reviewed_commits=None):
     associations = associations or {}
@@ -488,6 +512,7 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, f
                 warnings.append(f'{cohort["id"]} {label}: fewer than five valid repetitions for at least one primary metric.')
             cohort['groups'].append(group)
         groups = cohort['groups']
+        afl_comparison(groups, by_group)
         pairs = [(a, b) for a in groups for b in groups if
                  (a['fuzzer'] == 'smart' and b['fuzzer'] in ('hyllfuzz', 'afl'))
                  or (a['fuzzer'] == 'hyllfuzz' and b['fuzzer'] == 'afl')]
@@ -525,7 +550,7 @@ def analyze(paths, associations=None, demo=False, duration_tolerance_sec=None, f
                                     if 'timeout_sensitivity' in r else r['values'][metric]
                                     for r in by_group[label] if r['values'][metric] is not None]
                         x, y = scenario(a['label']), scenario(b['label'])
-                        if None not in x + y:
+                        if None not in x + y and any('timeout_sensitivity' in r for label in (a['label'], b['label']) for r in by_group[label]):
                             comparison['timeout_sensitivity'] = dict(
                                 goal=assess(x, y, metric, compatible), relative=relative_summary(x, y, compatible))
             comparisons.append(comparison)
@@ -690,7 +715,7 @@ def main(argv=None):
         if args.png:
             try:
                 from eval.presentation import export
-                index = export(report, destination)
+                index = export(report, destination, submission=args.submission)
                 print(f"PNG export: {sum((destination / 'figures' / n).exists() for n in index)} files. Inspect figures/index.json for omissions.")
             except Exception as exc:
                 message = f'Optional PNG export failed: {exc}'

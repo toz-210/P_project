@@ -6,7 +6,7 @@
 |---|---|---|
 | 수신 및 B5 | 압축본 SHA-256, 원본 시각, `run_meta.json`, 종료 증빙, `.runner`, 중복 회차 확인. 실행기를 다시 시작하지 않음 | [B5 실행 기록](RUNNER_README.md) |
 | B1 | 종료 로그의 필수 필드, 중복, 손상, 실행 ID 확인. AFL 단독은 로그 없이 정상 | [검증기](#b1-validate-a-log) |
-| B2 | 공식 API 환산 비용과 토큰, 호출 수 확인. 별칭 소계와 민감도는 공식 비교에서 분리 | [계산기](#b2-calculate-c1-c6) |
+| B2 | 공식 API 환산 비용과 토큰, 호출 수 확인. 증빙된 0토큰 시간 초과는 호출에 포함하고 추정 비용은 분리 | [계산기](#b2-calculate-c1-c6) |
 | B4 준비 | `audit.json`에서 최종 큐와 시간표 확인. 실제 측정은 아래 절차와 분리 | [커버리지 사전 조건](COVERAGE_README.md) |
 | B6 | 측정 결과를 연결한 뒤 통계 표, SVG, 선택적 PNG 추출 | [최종 인계](FINAL_STUDY.md) · [통계](STATS_README.md) |
 | B3 | 한국어 기본 화면, 5초 갱신, 단일 실행과 동일 조건 비교 확인 | [시작·종료·오류 대응](../dashboard/README.md) |
@@ -23,6 +23,8 @@ python3 dashboard/server.py --results-root "$ROOT" --host 127.0.0.1 --port 3000
 ```
 
 대상별로 유효 표본 수와 제외 사유를 먼저 확인합니다. B6 종료 코드 0은 유효한 중심 지표가 하나 이상 있다는 뜻입니다. 실험 전체의 성공을 보증하지 않습니다. `--demo`는 합성 검증용으로만 사용합니다. 발표 전에 로그상 해결, 큐 반입, AFL Bitmap 점유율, gcovr P1을 각각 구분합니다.
+
+발표에는 `presentation.csv`를 사용합니다. `report.csv`와 `audit.json`에는 내부 연구용 지표가 남아 있습니다. [12월 14일 측정 결과 인계 및 비용 처리](FINAL_STUDY.md#december-14-handoff--c1-and-presentation-scope)를 먼저 확인하세요.
 
 ## B1 and B2 reference
 
@@ -208,11 +210,13 @@ describes validated recorded calls; it is not proof of a valid experimental run.
 Missing end timestamps still cannot be replaced with planned duration or the
 last log timestamp. Standalone logs without associated metadata have no C5.
 
-No model mapping or prices were changed. A normal call with a resolved ID and
-a timeout/CLI failure with `sonnet` produce mixed model strings and disable C1.
-Even a zero-token error cannot establish alias equivalence. A must verify the
-actual resolved model, error-path identification and the evaluation rate before
-real experiments. B must not silently rename recorded models or invent pricing.
+## December 14 timeout clarification
+
+No model string is rewritten. B2, B3 and B6 accept a sonnet error only when
+the declared ID is the priced model, the matching call file confirms the
+300-second timeout and all four JSONL token fields explicitly equal zero.
+Unmatched aliases and missing fields still invalidate C1. See FINAL_STUDY.md
+for the sensitivity calculation and the presentation-only table.
 
 ## Run-scoped analysis update (2026-12-12)
 

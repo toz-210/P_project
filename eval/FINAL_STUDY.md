@@ -76,7 +76,7 @@ model ID, subtract both cache categories from total input once, and count
 errors and retries. No aliases are silently resolved. If the run ID and
 declared model match and the only other ID is sonnet on zero-token errors,
 metrics.recorded_subtotal provides a diagnostic total for the recorded tokens.
-The CLI still exits 1, official cost remains unavailable, and B6 excludes
+Without corroborating timeout evidence the CLI exits 1, cost remains unavailable and B6 excludes
 that run from comparisons. Missing usage cannot rule out unrecorded charges.
 
 | USD per million tokens | Uncached | Write | Read | Output |
@@ -258,10 +258,8 @@ been reviewed for release.
   calls and unknown timing. A conflicting clock or missing linkage cannot
   prove failure. Never overwrite logged P3 or C6. A single M5 call can
   generate many inputs. One timely import qualifies under the stated rule.
-- A zero-token sonnet error stays unpriced. For a B2 recorded subtotal,
-  linked timeout metadata permits a separate hypothetical total using the
-  median priced call in the same run per missing call. This scenario does
-  not identify the model, establish a charge or restore the run to B6.
+- The older unconfirmed-alias subtotal is diagnostic only. For confirmed
+  300 s timeouts use the December 14 rule below.
 - On this checkout main was 6160b75. PR #39 feb0c5c contains the main-run
   handoff. PR #40 dd7c058 describes later sandbox changes. PR #41 8320dc3
   documents the restart. None changes the pinned log or pricing documents.
@@ -330,3 +328,52 @@ argument checks and the four-hour launcher check used mocks. No team archive,
 production instrumented build, linked outcome evidence or billing records
 were available. No experiments, paid calls, remote writes or PR changes
 were performed.
+
+## December 14 handoff · C1 and presentation scope
+
+The size-cap branch at 286cfd5 adds the zero-token timeout decision missing
+from the supplied decisions snapshot. The rate table and the JSONL contract
+are unchanged. For verified timeouts, C3 includes the call, C2 records zero
+and C1 includes zero. B2 checks the run identity, declared price model, the
+four explicit JSONL zeros, error result, exact sonnet alias and matching
+numbered call metadata with the producer's 300 s timeout error and no billed
+usage. No global alias is introduced. An incomplete JSONL row never qualifies.
+
+The sensitivity scenario substitutes the same run's median for each disjoint
+category (uncached input, cache write, cache read, output) using priced,
+non-error calls. It never adds cache to the inclusive JSONL input. The
+scenario is unavailable without peers. See statistics.json for sample sizes,
+component medians, hypothetical totals and both mean-ratio tests. The
+hypothetical cost is not measured usage.
+
+Use a new output directory each time. The review below groups only the
+confirmed two MuJS M5 revisions. It does not authorize comparisons across
+other producer revisions. Keep the original hashes and duration evidence.
+
+```sh
+python3 -m eval.stats "$ROOT" --final-study --submission --png \
+  --reviewed-commits eval/mujs_restart.json --output-dir analysis-01
+python3 dashboard/server.py --results-root "$ROOT" --reviewed-commits eval/mujs_restart.json
+```
+
+- Use **presentation.csv** for the talk. **report.csv**, summary.csv,
+  statistics.json and audit.json preserve the internal research data,
+  including legacy verdict and roadblock metrics. P6 is reserved for the
+  separate calc case study. One call can import multiple +cov inputs.
+  The unit price divides recorded C1 by +cov inputs, never by +cov calls.
+- PNGs 13–15 are opt-in with `--submission --png`. The existing twelve
+  export slots are unchanged for normal exports. Inspect figures/index.json
+  before using a figure. Keep unavailable values blank or marked N/A.
+- Receive each B4 report as a sibling `<run>-coverage/` or use
+  `--coverage RUN=REPORT_DIR`. Request AFL, HyLLfuzz and M5 measurements at
+  600 s intervals with 10 s input timeout, identical build and denominator,
+  including the final checkpoint. Verify measurement.json, coverage.csv
+  and gcovr-summary.json against the original run ID and start time.
+  A final-only measurement cannot establish E1 or P2.
+- E1 uses cumulative C1 at call completion and measured B4 samples.
+  For compatible B4 summaries only, the additional branch count is the
+  difference of means versus AFL. No per-branch sets are supplied. E2
+  divides that signed difference by mean C1 over the same measured arm
+  repetitions, requiring positive mean cost and complete matching C1.
+  No pooling across targets, measurement signatures or unreviewed cohorts.
+  This descriptive ratio is not evidence of noninferiority.

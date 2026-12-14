@@ -13,7 +13,9 @@ TITLES = {
     5: 'Cumulative branch coverage', 6: 'Coverage by cumulative API cost (estimate)',
     7: 'Cost reduction vs HyLLfuzz', 8: 'Coverage retention vs HyLLfuzz',
     9: 'Recorded calls and direct AFL imports', 10: 'Direct imports per call',
-    11: 'Exact and incidental outcomes', 12: 'Individual repetitions'}
+    11: 'Exact and incidental outcomes', 12: 'Individual repetitions',
+    13: 'Branch count difference vs AFL', 14: 'E2 · additional branches per USD',
+    15: 'Cost reduction · recorded vs timeout sensitivity'}
 BARS = {1: ('USD', [(COST, 'Project')]),
         2: ('USD', [(COST, 'Project'), (NORM, 'Normalized')]),
         3: ('Tokens', [('C2_uncached', 'Uncached input'), ('C2_cache_write', 'Cache write'),
@@ -47,15 +49,32 @@ def draw(ax, number, groups, samples, comparisons):
         ax.legend(fontsize=9, frameon=False)
         return True
 
-    if number in (7, 8):
+    if number in (13, 14):
+        field = 'E2' if number == 14 else 'delta_branches'
+        labels = []
+        for group in groups:
+            item = group.get('afl_comparison', {})
+            if item.get(field) is None:
+                continue
+            bars = ax.bar(len(labels), item[field], width=.55, color=COLORS[len(labels) % len(COLORS)])
+            ax.bar_label(bars, fmt='%.3f', padding=4)
+            labels.append(f"{group['label']}\nn={item['n']} / AFL n={item['n_afl']}")
+        if not labels:
+            return False
+        ax.set_ylabel('Mean count difference' + (' / USD' if number == 14 else ''))
+    elif number in (7, 8, 15):
         keys = [(COST, 'Project'), (NORM, 'Normalized')] if number == 7 else [(P1, 'gcovr P1')]
+        if number == 15:
+            keys = [(COST, 'Recorded'), ('timeout_sensitivity', 'Imputed medians')]
         labels = []
         for pair in comparisons:
+            if number == 15 and 'timeout_sensitivity' not in pair:
+                continue
             if not pair['goals']:
                 continue
             for j, (key, title) in enumerate(keys):
-                relative = pair['relative_means'][key]
-                value = relative['reduction_percent' if number == 7 else 'retention_percent']
+                relative = pair[key]['relative'] if key == 'timeout_sensitivity' else pair['relative_means'][key]
+                value = relative['reduction_percent' if number != 8 else 'retention_percent']
                 if value is None:
                     continue
                 bar = ax.bar(len(labels), value, width=.55, color=COLORS[j])
@@ -63,7 +82,7 @@ def draw(ax, number, groups, samples, comparisons):
                 labels.append(f"{pair['first']}\n{title} · n={relative['n_first']}/{relative['n_baseline']}")
         if not labels:
             return False
-        threshold = 30 if number == 7 else 95
+        threshold = 95 if number == 8 else 30
         ax.axhline(threshold, linestyle='--', color='#b63444', linewidth=2,
                    label=f'Target {threshold}%')
         ax.set_ylabel('Percent')
@@ -120,7 +139,7 @@ def distribution(axes, groups, samples):
     return drawn
 
 
-def export(report, destination):
+def export(report, destination, *, submission=False):
     """Separate cohorts and isolate each optional rendering failure."""
     import matplotlib
     matplotlib.use('Agg')
@@ -137,6 +156,8 @@ def export(report, destination):
         signatures = {json.dumps(g['coverage_signature'], sort_keys=True) for g in groups
                       if g['coverage_signature']}
         for number, title in TITLES.items():
+            if number > 12 and not submission:
+                continue
             name = f'{cid}-{number:02d}.png'
             if number == 11:
                 index[name] = 'N/A: no agreed, linked call-level target and edge verdicts'
