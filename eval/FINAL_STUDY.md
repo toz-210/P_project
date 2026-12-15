@@ -176,8 +176,7 @@ Early exits remain invalid. Only after team review of actual diffs and producer
 conditions, `--reviewed-commits FILE` accepts a JSON object keyed by target.
 Each entry needs a `commits` array of distinct full lowercase hashes and an
 `approval` string referencing the decision. B6 retains the original metadata
-and the supplied review. It cannot authenticate approval. No review is bundled
-or applied by default. All other matching conditions still apply.
+and the supplied review. It cannot authenticate approval. Reviews must be explicitly selected. All other matching conditions still apply.
 
 Read `statistics.json` for per-run evidence, sample sizes, means, medians,
 sample variance, SD, tests, effect sizes and ratios. `summary.csv` contains
@@ -268,21 +267,21 @@ been reviewed for release.
 
 ### MuJS restart sensitivity
 
-By default commits stay separate. With explicit team confirmation use a
-review file only for the documented MuJS Smart restart. The final-study
-filter permits this pair only for named M5 run 01 on the first hash and
-02–05 on the second. Baselines and jq remain separate. All other criteria
-still apply. Save the actual approval reference in place of the placeholder.
-
-```json
-{"mujs":{"approval":"REPLACE WITH ACTUAL REVIEW REFERENCE","commits":["f1f5e0a7708b907224e6152f300aab1f407164ad","750b86174e163babc191083ae4861d0a8c878e9a"]}}
-```
+By default commits stay separate. The historical `eval/mujs_restart.json` review
+covers only MuJS M5 01 versus 02–05. For the archived official comparison,
+select `eval/final_commits.json` explicitly. This implements the 2026-12-15
+[team decision](https://github.com/toz-210/P_project/blob/9af0e5a527bbf659fcd0017bd07f40b3e3dc3b09/project_docs/decisions.md)
+for the named M5 series and matching AFL and HyLLfuzz revisions per target,
+arm and repetition. It preserves all original commits. A new commit outside
+the list needs separate review. Duration, seed, machine, measurement and
+model checks remain unchanged. The jq 3-run interim result must be
+regenerated after receiving 04 and 05. Exclude aborted copies and demos.
 
 After all five runs arrive, compare the per-cohort results in Bash:
 
 ```bash
-python3 -m eval.stats "$ROOT"/mujs/smart/m5_0{1..5} --final-study --reviewed-commits review.json --submission --output-dir with-first
-python3 -m eval.stats "$ROOT"/mujs/smart/m5_0{2..5} --final-study --reviewed-commits review.json --submission --output-dir without-first
+python3 -m eval.stats "$ROOT"/mujs/smart/m5_0{1..5} --final-study --reviewed-commits eval/mujs_restart.json --submission --output-dir with-first
+python3 -m eval.stats "$ROOT"/mujs/smart/m5_0{2..5} --final-study --reviewed-commits eval/mujs_restart.json --submission --output-dir without-first
 ```
 
 Compare like conditions only. Neither invocation approves comparisons across
@@ -346,14 +345,16 @@ scenario is unavailable without peers. See statistics.json for sample sizes,
 component medians, hypothetical totals and both mean-ratio tests. The
 hypothetical cost is not measured usage.
 
-Use a new output directory each time. The review below groups only the
-confirmed two MuJS M5 revisions. It does not authorize comparisons across
-other producer revisions. Keep the original hashes and duration evidence.
+Use a fresh output directory. In Bash, pass only completed run directories.
+Keep each matching final-only B4 folder beside its run. After receiving jq
+m5_04 and m5_05, verify both IDs, exits and measurements before re-running.
+The glob includes the two new repetitions automatically. Keep calc separate.
 
-```sh
-python3 -m eval.stats "$ROOT" --final-study --submission --png \
-  --reviewed-commits eval/mujs_restart.json --output-dir analysis-01
-python3 dashboard/server.py --results-root "$ROOT" --reviewed-commits eval/mujs_restart.json
+```bash
+python3 -m eval.stats "$ROOT"/{jq,mujs}/{afl,hyllfuzz}/0[1-5] \
+  "$ROOT"/{jq,mujs}/smart/m5_0[1-5] --final-study --submission --png \
+  --reviewed-commits eval/final_commits.json --output-dir "$OUT"
+python3 dashboard/server.py --results-root "$ROOT" --reviewed-commits eval/final_commits.json
 ```
 
 - Use **presentation.csv** for the talk. **report.csv**, summary.csv,

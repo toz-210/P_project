@@ -100,7 +100,7 @@ def main():
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=3000)
     parser.add_argument('--reviewed-commits', type=Path,
-                        help='Use the B6 final-study filter and only its documented M5 restart review')
+                        help='Use the B6 final-study filter and its documented commit reviews')
     args = parser.parse_args()
     review = None
     if args.reviewed_commits:

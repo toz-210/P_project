@@ -402,6 +402,23 @@ def discover(roots):
     return sorted(paths)
 
 
+# Only the archived series named in the 2026-12-15 decision is interchangeable.
+# The review file is opt-in. It cannot authorize an arbitrary list of hashes.
+AFL_FIRST = '4a91fb76c3bbe8c87eb940467fad534454ab3fd5'
+AFL_LATER = '2ad51b252bce38cb0baecb649026c753cfeb04e0'
+BASELINES = {'mujs': '3e539c495e72e915bbe5559a0f56cbcc098ec5bd',
+             'jq': '9c8e3e842819bb2501a9483cbc5be47177ade607'}
+
+
+def study_commit(target, fuzzer, rep):
+    if fuzzer == 'afl':
+        return AFL_LATER if target == 'mujs' and rep >= 4 else AFL_FIRST
+    if fuzzer == 'hyllfuzz':
+        return BASELINES[target]
+    if fuzzer == 'smart':
+        return MUJS_FIRST if target == 'mujs' and rep == 1 else SIZE_CAP
+
+
 def apply_review(runs, review, final_study=False):
     """Only a supplied target-specific review can group listed clean commits."""
     for target, entry in review.items():
@@ -412,16 +429,20 @@ def apply_review(runs, review, final_study=False):
                 and all(isinstance(c, str) and len(c) == 40 and
                         all(ch in '0123456789abcdef' for ch in c) for c in commits)
                 and len(commits) == len(set(commits)), 'List distinct full lowercase commit hashes')
+        restart = target == 'mujs' and set(commits) == {MUJS_FIRST, SIZE_CAP}
         if final_study:
-            require(target == 'mujs' and set(commits) == {MUJS_FIRST, SIZE_CAP},
-                    'Only the documented MuJS M5 restart pair is reviewed for this final study')
+            require(target in BASELINES and (restart or set(commits) == {
+                study_commit(target, arm, rep) for arm in FUZZERS for rep in range(1, 6)
+            }), 'Unreviewed final study commit list')
         for run in runs:
             cond = run['conditions']
-            if final_study:
-                rep = run.get('evaluated_rep')
-                if not rep or run['meta']['commit'] != (MUJS_FIRST if rep == 1 else SIZE_CAP):
-                    continue
             if cond and cond['target'] == target and cond['commit'] in commits:
+                if final_study:
+                    arm = run['meta']['fuzzer']
+                    rep = run.get('evaluated_rep') if arm == 'smart' else run['meta']['rep']
+                    if not rep or cond['commit'] != study_commit(target, arm, rep):
+                        run['warnings'].append('Commit review does not cover this arm/repetition')
+                        continue
                 cond['commit'] = 'reviewed:' + ','.join(sorted(commits))
                 run['warnings'].append('Explicit commit comparability review: ' + entry['approval'])
 

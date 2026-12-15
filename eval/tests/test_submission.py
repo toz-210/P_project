@@ -69,6 +69,54 @@ class SubmissionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             groups(roots, {'mujs': dict(approval='other', commits=['a'*40,'b'*40])})
 
+    def test_cross_arm_decision_preserves_original_revisions(self):
+        review = stats.obj(fixtures.REPO / 'eval/final_commits.json')
+        def item(target, arm, rep, sha):
+            record = dict(fuzzer=arm, commit=sha, rep=None if arm == 'smart' else rep)
+            return dict(conditions=dict(target=target, commit=sha), meta=record,
+                        warnings=[], evaluated_rep=rep if arm == 'smart' else None)
+        for target in ('mujs', 'jq'):
+            runs = [item(target, arm, rep, stats.study_commit(target, arm, rep))
+                    for arm in stats.FUZZERS for rep in range(1, 6)]
+            stats.apply_review(runs, review, final_study=True)
+            self.assertEqual(len({r['conditions']['commit'] for r in runs}), 1)
+            self.assertTrue(all(r['meta']['commit'] in review[target]['commits'] for r in runs))
+        wrong = [item('mujs', 'smart', 1, stats.SIZE_CAP),
+                 item('jq', 'hyllfuzz', 2, stats.SIZE_CAP),
+                 item('mujs', 'afl', 4, stats.AFL_FIRST),
+                 item('jq', 'smart', 5, '9' * 40)]
+        stats.apply_review(wrong, review, final_study=True)
+        self.assertTrue(all(r['conditions']['commit'] == r['meta']['commit'] for r in wrong))
+        review['jq']['commits'].append('a' * 40)
+        with self.assertRaises(ValueError):
+            stats.apply_review([], review, final_study=True)
+
+    def test_jq_partial_then_full_comparison(self):
+        review = stats.obj(fixtures.REPO / 'eval/final_commits.json')
+        paths = []
+        for arm in ('hyllfuzz', 'smart'):
+            for rep in range(1, 6):
+                path = self.f.make_run(arm, rep=rep, coverage=False,
+                                       methods=M5 if arm == 'smart' else None)
+                if arm == 'smart':
+                    named = path.with_name(f'm5_{rep:02d}')
+                    path.rename(named)
+                    path = named
+                rid = f'jq-{arm}-{path.name}'
+                self.f.change_json(path / 'run_meta.json', run_id=rid,
+                                   rep=None if arm == 'smart' else rep,
+                                   duration_sec=14400, end_ts=(fixtures.START + timedelta(hours=4)).isoformat(),
+                                   commit=stats.SIZE_CAP if arm == 'smart' else stats.BASELINES['jq'])
+                self.f.write_log(path, [fixtures.call_record(rid, elapsed=10)])
+                paths.append(path)
+        for n in (3, 5):
+            report = stats.analyze(paths[:5+n], demo=True, final_study=True, reviewed_commits=review)
+            pair, = report['comparisons']
+            metric = pair['metrics']['C1_usd']
+            self.assertEqual((metric['n_first'], metric['n_second']), (n, 5))
+            self.assertEqual(metric['incomplete_sample'], n < 5)
+            self.assertIsNone(pair['metrics']['P1_branches']['p_two_sided'])
+
     def test_ineligible_folders_and_missing_named_meta(self):
         source = self.named(1)
         bad = [source.with_name(n) for n in ['m5_02_oversize','m5_03_aborted','c_m2','offline']]
