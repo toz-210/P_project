@@ -69,6 +69,119 @@ class SubmissionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             groups(roots, {'mujs': dict(approval='other', commits=['a'*40,'b'*40])})
 
+    def test_cross_arm_decision_preserves_original_revisions(self):
+        review = stats.obj(fixtures.REPO / 'eval/final_reviewed_commits.json')
+        def item(target, arm, rep, sha):
+            record = dict(fuzzer=arm, commit=sha, rep=None if arm == 'smart' else rep)
+            return dict(conditions=dict(target=target, commit=sha), meta=record,
+                        warnings=[], evaluated_rep=rep if arm == 'smart' else None)
+        for target in ('mujs', 'jq'):
+            runs = [item(target, arm, rep, stats.study_commit(target, arm, rep))
+                    for arm in stats.FUZZERS for rep in range(1, 6)]
+            stats.apply_review(runs, review, final_study=True)
+            self.assertEqual(len({r['conditions']['commit'] for r in runs}), 1)
+            self.assertTrue(all(r['meta']['commit'] in review[target]['commits'] for r in runs))
+        wrong = [item('mujs', 'smart', 1, stats.SIZE_CAP),
+                 item('jq', 'hyllfuzz', 2, stats.SIZE_CAP),
+                 item('mujs', 'afl', 4, stats.AFL_FIRST),
+                 item('jq', 'smart', 5, '9' * 40)]
+        stats.apply_review(wrong, review, final_study=True)
+        self.assertTrue(all(r['conditions']['commit'] == r['meta']['commit'] for r in wrong))
+        review['jq']['commits'].append('a' * 40)
+        with self.assertRaises(ValueError):
+            stats.apply_review([], review, final_study=True)
+
+    def test_jq_partial_then_full_comparison(self):
+        review = stats.obj(fixtures.REPO / 'eval/final_reviewed_commits.json')
+        paths = []
+        for arm in ('hyllfuzz', 'smart'):
+            for rep in range(1, 6):
+                path = self.f.make_run(arm, rep=rep, coverage=False,
+                                       methods=M5 if arm == 'smart' else None)
+                if arm == 'smart':
+                    named = path.with_name(f'm5_{rep:02d}')
+                    path.rename(named)
+                    path = named
+                rid = f'jq-{arm}-{path.name}'
+                self.f.change_json(path / 'run_meta.json', run_id=rid,
+                                   rep=None if arm == 'smart' else rep,
+                                   duration_sec=14400, end_ts=(fixtures.START + timedelta(hours=4)).isoformat(),
+                                   commit=stats.SIZE_CAP if arm == 'smart' else stats.BASELINES['jq'])
+                self.f.write_log(path, [fixtures.call_record(rid, elapsed=10)])
+                paths.append(path)
+        for n in (3, 5):
+            report = stats.analyze(paths[:5+n], demo=True, final_study=True, reviewed_commits=review)
+            pair, = report['comparisons']
+            metric = pair['metrics']['C1_usd']
+            self.assertEqual((metric['n_first'], metric['n_second']), (n, 5))
+            self.assertEqual(metric['incomplete_sample'], n < 5)
+            self.assertIsNone(pair['metrics']['P1_branches']['p_two_sided'])
+
+    def test_calc_case_only_and_archive_provenance(self):
+        review = stats.obj(fixtures.REPO / 'eval/final_reviewed_commits.json')
+        for arm in stats.FUZZERS:
+            path = self.f.make_run(arm, coverage=False, methods=M5 if arm == 'smart' else None)
+            rid = f'calc-{arm}-01'
+            self.f.change_json(path/'run_meta.json', target='calc', run_id=rid,
+                               duration_sec=14400, end_ts=(fixtures.START + timedelta(hours=4)).isoformat(),
+                               commit=stats.MUJS_FIRST if arm == 'smart' else stats.SIZE_CAP)
+            if arm != 'afl':
+                self.f.write_log(path, [fixtures.call_record(rid, elapsed=10)])
+        (self.f.results/'jq').rename(self.f.results/'calc')
+        paths = stats.discover([self.f.results])
+        report = stats.analyze(paths, demo=True, final_study=True, reviewed_commits=review)
+        self.assertEqual(report['data_kind'], 'demonstration')
+        cohort, = report['cohorts']
+        self.assertTrue(cohort['conditions']['commit'].startswith('reviewed:'))
+        self.assertEqual([g['repetitions_found'] for g in cohort['groups']], [1, 1, 1])
+        pair, = [pair for pair in report['comparisons'] if pair['goals']]
+        for key in ('C1_usd', 'P1_branches'):
+            self.assertEqual(pair['goals'][key]['status'], 'undetermined')
+            self.assertIsNone(pair['metrics'][key]['p_two_sided'])
+            self.assertIsNone(pair['metrics'][key]['a12'])
+        self.assertEqual(stats.analyze([], final_study=True, reviewed_commits=review)['data_kind'],
+                         'experimental_archive_unverified')
+        for name in ('02', 'demo_01'):
+            path = paths[0].with_name(name)
+            shutil.copytree(paths[0], path)
+            self.f.change_json(path/'run_meta.json', run_id=f'calc-afl-{name}', rep=2)
+            self.assertTrue(stats.load_run(path, demo=True, final_study=True)['errors'])
+
+    def test_invalid_review_lists_and_legacy_scope(self):
+        for target in ('mujs', 'jq', 'calc'):
+            for invalid in ('a' * 40, stats.SIZE_CAP[:7], stats.SIZE_CAP):
+                review = stats.obj(fixtures.REPO / 'eval/final_reviewed_commits.json')
+                review[target]['commits'].append(invalid)
+                with self.assertRaises(ValueError):
+                    stats.apply_review([], review, final_study=True)
+        self.assertEqual(stats.obj(fixtures.REPO / 'eval/mujs_restart.json')['mujs']['commits'],
+                         REVIEW['mujs']['commits'])
+        run = dict(meta=dict(fuzzer='afl', rep=1), warnings=[],
+                   conditions=dict(target='mujs', commit=stats.MUJS_FIRST))
+        stats.apply_review([run], REVIEW, final_study=True)
+        self.assertEqual(run['conditions']['commit'], stats.MUJS_FIRST)
+
+    def test_two_second_tolerance_is_opt_in_and_preserves_other_guards(self):
+        review = stats.obj(fixtures.REPO / 'eval/final_reviewed_commits.json')
+        paths = [self.named(i) for i in (1, 2)]
+        def groups(tolerance):
+            return stats.analyze(paths, demo=True, final_study=True, reviewed_commits=review,
+                                 duration_tolerance_sec=tolerance)
+        meta = paths[1]/'run_meta.json'
+        self.f.change_json(meta, end_ts=(fixtures.START + timedelta(seconds=14402)).isoformat())
+        self.assertEqual(len(groups(None)['cohorts']), 2)
+        accepted = groups(2)
+        self.assertEqual(len(accepted['cohorts']), 1)
+        self.assertEqual(accepted['runs'][1]['duration'], 14402)
+        for key, value in [('machine', 'other'), ('seed_dir', 'other'), ('commit', 'e'*40)]:
+            previous = stats.obj(meta)[key]
+            self.f.change_json(meta, **{key: value})
+            self.assertEqual(len(groups(2)['cohorts']), 2)
+            self.f.change_json(meta, **{key: previous})
+        for seconds in (14399, 14403):
+            self.f.change_json(meta, end_ts=(fixtures.START + timedelta(seconds=seconds)).isoformat())
+            self.assertTrue(groups(2)['runs'][1]['errors'])
+
     def test_ineligible_folders_and_missing_named_meta(self):
         source = self.named(1)
         bad = [source.with_name(n) for n in ['m5_02_oversize','m5_03_aborted','c_m2','offline']]

@@ -1,0 +1,182 @@
+﻿data_kind,target,cohort,group,metric,n,mean,median,sample_variance,baseline,n_baseline,U,p_two_sided,A12,run_id,value,baseline_P1,source,reason
+experimental_archive_unverified,mujs,C1,afl,C1_usd,5,0.0,0.0,0.0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,afl,C2_uncached,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,afl,C2_cache_write,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,afl,C2_cache_read,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,afl,C2_output,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,afl,C3_calls,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,afl,C4_tokens_per_call,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,mujs,C1,afl,C5_usd_per_hour,5,0.0,0.0,0.0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,afl,P1_branches,5,2595,2610,724.5,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C1_usd,5,4.08222186,4.5028045,1.160673809145123,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C2_uncached,5,602.4,666,24026.8,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C2_cache_write,5,960874.2,1056381,68005114342.7,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C2_cache_read,5,215.6,0,232416.8,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C2_output,5,167881,185109,1815291267.5,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C3_calls,5,301.6,333,5997.8,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C4_tokens_per_call,5,3733.239683232225,3777.712082262211,7424.735492251851,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,C5_usd_per_hour,5,1.020484598014027,1.1256229567391154,0.07253203882750058,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,P1_branches,5,3241.8,3187,32631.7,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C1_usd,5,1.4621866,1.32532,0.22546916850680002,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C2_uncached,5,196.8,180,4057.2,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C2_cache_write,5,312714,286116,9179033336,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C2_cache_read,5,0,0,0,hyllfuzz / claude-sonnet-5-5,5,10.0,1.0,0.4,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C2_output,5,68000.8,60967,558583876.7,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C3_calls,5,98.4,90,1014.3,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C4_tokens_per_call,5,3876.299351116494,3858.4777777777776,19590.917483813413,hyllfuzz / claude-sonnet-5-5,5,18.0,0.30952380952380953,0.72,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C5_usd_per_hour,5,0.3655212665787098,0.33130699256996043,0.014089866037887594,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,P1_branches,5,3596.8,3688,45227.7,hyllfuzz / claude-sonnet-5-5,5,23.0,0.031746031746031744,0.92,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_01,unmeasured,3241.8,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_02,unmeasured,3241.8,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_03,unmeasured,3241.8,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_04,unmeasured,3241.8,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_05,unmeasured,3241.8,N/A,N/A
+experimental_archive_unverified,jq,C2,afl,C1_usd,5,0.0,0.0,0.0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,afl,C2_uncached,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,afl,C2_cache_write,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,afl,C2_cache_read,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,afl,C2_output,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,afl,C3_calls,5,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,afl,C4_tokens_per_call,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,jq,C2,afl,C5_usd_per_hour,5,0.0,0.0,0.0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,afl,P1_branches,5,1744.2,1743,10.7,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C1_usd,5,5.86761914,5.9263035,0.06863838075172297,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C2_uncached,5,810.4,788,3038.8,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C2_cache_write,5,1277581.4,1284758,6381758405.3,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C2_cache_read,5,368.4,0,678592.8,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C2_output,5,267200.8,264706,133930523.7,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C3_calls,5,406.6,395,810.8,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C4_tokens_per_call,5,3810.0222656731694,3729.502392344498,50126.962409671905,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,C5_usd_per_hour,5,1.4668029236858553,1.4814729949309078,0.004289303039764081,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,P1_branches,5,1753.8,1754,2.2,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C1_usd,5,3.16731,3.1238225,0.013844983682124962,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C2_uncached,5,370,370,86,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C2_cache_write,5,587792.8,582427,1600579189.7,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C2_cache_read,5,0,0,0,hyllfuzz / claude-sonnet-5-5,5,10.0,1.0,0.4,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C2_output,5,169708.8,168741,38914952.7,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C3_calls,5,185,185,21.5,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C4_tokens_per_call,5,4099.899022821603,4126.281767955801,70059.81566066503,hyllfuzz / claude-sonnet-5-5,5,21.0,0.09523809523809523,0.84,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C5_usd_per_hour,5,0.7917725157975141,0.7809013957364073,0.0008651913105006085,hyllfuzz / claude-sonnet-5-5,5,0.0,0.007936507936507936,0.0,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,P1_branches,5,1755.4,1755,0.8,hyllfuzz / claude-sonnet-5-5,5,21.0,0.03968253968253968,0.84,N/A,N/A,N/A,N/A,
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_01,unmeasured,1753.8,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_02,unmeasured,1753.8,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_03,unmeasured,1753.8,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_04,unmeasured,1753.8,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_05,unmeasured,1753.8,N/A,N/A
+experimental_archive_unverified,calc,C3,afl,C1_usd,1,0.0,0.0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,C2_uncached,1,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,C2_cache_write,1,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,C2_cache_read,1,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,C2_output,1,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,C3_calls,1,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,C4_tokens_per_call,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,C5_usd_per_hour,1,0.0,0.0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,P1_branches,1,5956,5956,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,afl,P6_afl_unique_crashes,1,229,229,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C1_usd,1,1.132399,1.132399,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C2_uncached,1,172,172,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C2_cache_write,1,246726,246726,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C2_cache_read,1,0,0,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C2_output,1,51524,51524,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C3_calls,1,86,86,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C4_tokens_per_call,1,3470.0232558139537,3470.0232558139537,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,C5_usd_per_hour,1,0.28308009166030135,0.28308009166030135,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,P1_branches,1,6681,6681,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,P6_afl_unique_crashes,1,167,167,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C1_usd,1,1.1087085,1.1087085,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C2_uncached,1,148,148,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C2_cache_write,1,210189,210189,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C2_cache_read,1,0,0,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C2_output,1,58294,58294,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C3_calls,1,74,74,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C4_tokens_per_call,1,3630.1486486486488,3630.1486486486488,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C5_usd_per_hour,1,0.2771578779251441,0.2771578779251441,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,P1_branches,1,6487,6487,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,P6_afl_unique_crashes,1,118,118,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,At least two valid repetitions per group are required. | Incomplete sample (n < 5)
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,P2_first_sample_sec,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,calc-smart-01,unmeasured,6681,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,delta_branches,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,646.8000000000002,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,E2,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,158.44312783137175,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-01,46,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-01,46,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-01,0.05630633695652174,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-02,58,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-02,58,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-02,0.07763456034482759,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-03,113,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-03,113,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-03,0.0469579407079646,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-04,86,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-04,86,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-04,0.05360376744186047,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-05,59,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-05,59,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-hyllfuzz-05,0.05766172881355932,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,delta_branches,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,1001.8000000000002,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,E2,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,685.1382716816036,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_01,42,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_01,103,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_01,0.012867184466019418,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_02,83,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_02,167,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_02,0.012773790419161678,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_03,36,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_03,93,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_03,0.01226690322580645,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_04,51,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_04,138,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_04,0.012663289855072464,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_05,26,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_05,75,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,mujs-smart-m5_05,0.012853786666666665,N/A,N/A,N/A
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,C1_usd_reduction_percent,5,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,5,N/A,N/A,N/A,N/A,64.18159889036505,N/A,N/A,met | Descriptive mean-ratio criterion; not an equivalence or noninferiority test.
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,P1_branches_retention_percent,5,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,5,N/A,N/A,N/A,N/A,110.95070639768029,N/A,N/A,met | Descriptive mean-ratio criterion; not an equivalence or noninferiority test.
+experimental_archive_unverified,mujs,C1,smart[m5] / claude-sonnet-5-5,timeout_sensitivity_reduction_percent,5,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,5,N/A,N/A,N/A,N/A,64.23002942920448,N/A,N/A,met | Descriptive mean-ratio criterion; not an equivalence or noninferiority test.
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,delta_branches,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,9.599999999999909,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,E2,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,1.6360980102740459,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-01,3,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-01,3,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-01,1.9754345000000002,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-02,2,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-02,2,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-02,2.759519,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-03,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-03,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-03,1.4821818,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-04,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-04,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-04,1.434344125,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-05,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-05,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-hyllfuzz-05,1.556662625,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,delta_branches,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,11.200000000000045,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,E2,5,N/A,N/A,N/A,afl,5,N/A,N/A,N/A,N/A,3.5361237138139447,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_01,5,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_01,6,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_01,0.5206370833333334,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_02,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_02,6,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_02,0.51624525,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_03,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_03,9,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_03,0.3504191111111111,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_04,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_04,6,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_04,0.5147748333333334,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_05,4,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_05,12,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,jq-smart-m5_05,0.2810695833333333,N/A,N/A,N/A
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,C1_usd_reduction_percent,5,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,5,N/A,N/A,N/A,N/A,46.02052511540482,N/A,N/A,met | Descriptive mean-ratio criterion; not an equivalence or noninferiority test.
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,P1_branches_retention_percent,5,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,5,N/A,N/A,N/A,N/A,100.09123047097732,N/A,N/A,met | Descriptive mean-ratio criterion; not an equivalence or noninferiority test.
+experimental_archive_unverified,jq,C2,smart[m5] / claude-sonnet-5-5,timeout_sensitivity_reduction_percent,5,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,5,N/A,N/A,N/A,N/A,46.181402993838226,N/A,N/A,met | Descriptive mean-ratio criterion; not an equivalence or noninferiority test.
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,delta_branches,1,N/A,N/A,N/A,afl,1,N/A,N/A,N/A,N/A,725,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,E2,1,N/A,N/A,N/A,afl,1,N/A,N/A,N/A,N/A,640.2336985461839,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,calc-hyllfuzz-01,12,N/A,N/A,N/A
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,calc-hyllfuzz-01,12,N/A,N/A,N/A
+experimental_archive_unverified,calc,C3,hyllfuzz / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,calc-hyllfuzz-01,0.09436658333333332,N/A,N/A,N/A
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,delta_branches,1,N/A,N/A,N/A,afl,1,N/A,N/A,N/A,N/A,531,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,E2,1,N/A,N/A,N/A,afl,1,N/A,N/A,N/A,N/A,478.9356264518581,N/A,N/A,"Difference of mean covered branch counts, not a set difference"
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,cov_calls,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,calc-smart-01,11,N/A,N/A,N/A
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,cov_inputs,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,calc-smart-01,26,N/A,N/A,N/A
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,usd_per_cov_input,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,calc-smart-01,0.04264263461538462,N/A,N/A,N/A
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,C1_usd_reduction_percent,1,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,undetermined | Fewer than two valid repetitions per group.
+experimental_archive_unverified,calc,C3,smart[m5] / claude-sonnet-5-5,P1_branches_retention_percent,1,N/A,N/A,N/A,hyllfuzz / claude-sonnet-5-5,1,N/A,N/A,N/A,N/A,N/A,N/A,N/A,undetermined | Fewer than two valid repetitions per group.

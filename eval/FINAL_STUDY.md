@@ -7,6 +7,13 @@ launch no fuzzers. Python 3.10+ is sufficient for the reports. The optional
 and both SVG reports remain available. B4 requires the existing isolated Linux
 setup described in [COVERAGE_README.md](COVERAGE_README.md).
 
+## December 15 comparison policy
+
+For the closed 33-run set, see the [B6 results and reproduction commands](reports/final_b6/README.md).
+Pass `--reviewed-commits eval/final_reviewed_commits.json --duration-tolerance-sec 2`
+explicitly with `--final-study --submission --png`. The earlier restart examples
+below remain scoped to MuJS Smart. Review does not change archive provenance.
+
 ## 1. Receive and audit
 
 Keep the original tar and record its checksum. Use a new destination for each
@@ -36,9 +43,9 @@ already extracted, supply the existing root directly. Multiple disjoint delivery
 roots may be passed to B6. Repeated run IDs across conditions are excluded within each data kind.
 Inspect `warnings.txt` before presenting a result.
 
-The final-study filter selects numbered jq and mujs repetitions, 14,400 s
+The final-study filter selects jq and mujs repetitions and calc case 01, 14,400 s
 planned, AFL, HyLLfuzz and Smart with only M5 enabled. It works with baselines
-alone. Five independent runs per group are planned. Check which of 01 to 05
+alone. Only jq and mujs plan five runs per group. Check which of 01 to 05
 are actually present. For m5_NN, B6 records evaluated_rep separately when
 the target, Smart folder, run ID, M5-only flags and explicit null rep agree.
 Candidate folders such as c_m2 remain outside the study. Keep a named
@@ -176,8 +183,7 @@ Early exits remain invalid. Only after team review of actual diffs and producer
 conditions, `--reviewed-commits FILE` accepts a JSON object keyed by target.
 Each entry needs a `commits` array of distinct full lowercase hashes and an
 `approval` string referencing the decision. B6 retains the original metadata
-and the supplied review. It cannot authenticate approval. No review is bundled
-or applied by default. All other matching conditions still apply.
+and the supplied review. It cannot authenticate approval. No review is applied by default. All other matching conditions still apply.
 
 Read `statistics.json` for per-run evidence, sample sizes, means, medians,
 sample variance, SD, tests, effect sizes and ratios. `summary.csv` contains
@@ -239,7 +245,7 @@ been reviewed for release.
   withhold P5). Do not treat individual attempts or censored times as
   independent tests. P4 and P5 are limited to final call-only logs.
   P6 uses AFL's per-run unique_crashes counter, not confirmed unique bugs.
-  Keep calc records in audit.json as a case study, outside the repeated study.
+  Keep calc case 01 separate in the report. Both goals remain undetermined.
 - `audit.json` retains source path, ID, commit, model, methods, time, C3 by
   roadblock, exclusion reasons, final queue and timestamp readiness. Use
   statistics.json for full metadata. A missing final inventory blocks timing
@@ -266,10 +272,10 @@ been reviewed for release.
   Omit m5_02_oversize, m5_03_aborted, pilots and offline samples. Use only
   corroborated repetitions 01–05. Never relabel an accident as a regular run.
 
-### MuJS restart sensitivity
+### Historical MuJS restart sensitivity
 
 By default commits stay separate. With explicit team confirmation use a
-review file only for the documented MuJS Smart restart. The final-study
+review file only for the documented MuJS Smart restart. With this file the final-study
 filter permits this pair only for named M5 run 01 on the first hash and
 02–05 on the second. Baselines and jq remain separate. All other criteria
 still apply. Save the actual approval reference in place of the placeholder.

@@ -9,7 +9,8 @@ code. No experiments, replay, gcovr or LLM calls are started.
 ## Run
 
 Use the integrated B1–B6 checkout. For the submission CSV, queue audit and
-the reviewed restart policy, see [FINAL_STUDY.md](FINAL_STUDY.md).
+the comparison policy, see [FINAL_STUDY.md](FINAL_STUDY.md) and the
+[33-run results and reproduction commands](reports/final_b6/README.md).
 
 ```bash
 python3 eval/stats.py results --output-dir analysis/b6

@@ -76,7 +76,9 @@ class FinalCheckpointTests(unittest.TestCase):
         self.f.change_json(self.root/'run_meta.json', target='calc', run_id='calc-smart-01')
         self.f.write_log(self.root, [fixtures.call_record('calc-smart-01')])
         self.mock_checkpoint(stdin=True)
-        self.assertTrue(stats.load_run(self.root, demo=True, final_study=True)['errors'])
+        # The mock lasts 100 seconds. The target is eligible, the duration is not.
+        short = stats.load_run(self.root, demo=True, final_study=True)
+        self.assertTrue(any('planned duration' in error for error in short['errors']))
 
     def test_mocked_final_measurement_and_consumers(self):
         self.mock_checkpoint(stdin=False)

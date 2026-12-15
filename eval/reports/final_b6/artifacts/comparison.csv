@@ -1,0 +1,7 @@
+﻿target,scope,data_kind,review,metric,n_smart,n_hyllfuzz,measure,value,status,U,p_two_sided,A12
+mujs,repeated study,experimental_archive_unverified,reviewed commits,C1_usd,5,5,reduction_percent,64.18159889036505,met,0.0,0.007936507936507936,0.0
+mujs,repeated study,experimental_archive_unverified,reviewed commits,P1_branches,5,5,retention_percent,110.95070639768029,met,23.0,0.031746031746031744,0.92
+jq,repeated study,experimental_archive_unverified,reviewed commits,C1_usd,5,5,reduction_percent,46.02052511540482,met,0.0,0.007936507936507936,0.0
+jq,repeated study,experimental_archive_unverified,reviewed commits,P1_branches,5,5,retention_percent,100.09123047097732,met,21.0,0.03968253968253968,0.84
+calc,case study,experimental_archive_unverified,reviewed commits,C1_usd,1,1,reduction_percent,N/A,undetermined,N/A,N/A,N/A
+calc,case study,experimental_archive_unverified,reviewed commits,P1_branches,1,1,retention_percent,N/A,undetermined,N/A,N/A,N/A

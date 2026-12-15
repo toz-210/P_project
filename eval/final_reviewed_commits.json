@@ -1,0 +1,27 @@
+{
+  "jq": {
+    "approval": "toz-210, project_docs/decisions.md 2026-12-15, f220fd926025fa806a63f67eb95f7d0e9a372a33",
+    "commits": [
+      "4a91fb76c3bbe8c87eb940467fad534454ab3fd5",
+      "750b86174e163babc191083ae4861d0a8c878e9a",
+      "9c8e3e842819bb2501a9483cbc5be47177ade607"
+    ]
+  },
+  "mujs": {
+    "approval": "toz-210, project_docs/decisions.md 2026-12-15, f220fd926025fa806a63f67eb95f7d0e9a372a33",
+    "commits": [
+      "2ad51b252bce38cb0baecb649026c753cfeb04e0",
+      "3e539c495e72e915bbe5559a0f56cbcc098ec5bd",
+      "4a91fb76c3bbe8c87eb940467fad534454ab3fd5",
+      "750b86174e163babc191083ae4861d0a8c878e9a",
+      "f1f5e0a7708b907224e6152f300aab1f407164ad"
+    ]
+  },
+  "calc": {
+    "approval": "Explicit B6 final submission instruction, section 3 (calc case study only)",
+    "commits": [
+      "750b86174e163babc191083ae4861d0a8c878e9a",
+      "f1f5e0a7708b907224e6152f300aab1f407164ad"
+    ]
+  }
+}

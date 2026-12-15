@@ -226,9 +226,11 @@ def load_run(path, coverage_path=None, demo=False, duration_tolerance_sec=None, 
         active = [m for m in METHODS if methods.get(m, False)]
         run['configuration'] = configuration(meta)
         if final_study:
-            require(meta['target'] in ('jq', 'mujs') and meta['duration_sec'] == 14400,
+            require(meta['target'] in ('jq', 'mujs', 'calc') and meta['duration_sec'] == 14400,
                     'Outside final study target or planned duration')
             require(1 <= (named or meta['rep']) <= 5, 'Outside final study repetition range')
+            if meta['target'] == 'calc':
+                require(path.name == '01', 'Only calc case study run 01 is eligible')
             require(meta['run_id'] == f"{meta['target']}-{meta['fuzzer']}-{path.name}",
                     'Final study run ID does not match directory')
             require(meta['fuzzer'] != 'smart' or run['configuration']['m5_only'],
@@ -402,6 +404,23 @@ def discover(roots):
     return sorted(paths)
 
 
+# Only the archived series named in the 2026-12-15 decision is interchangeable.
+# The review file is opt-in. It cannot authorize an arbitrary list of hashes.
+AFL_FIRST = '4a91fb76c3bbe8c87eb940467fad534454ab3fd5'
+AFL_LATER = '2ad51b252bce38cb0baecb649026c753cfeb04e0'
+BASELINES = {'mujs': '3e539c495e72e915bbe5559a0f56cbcc098ec5bd',
+             'jq': '9c8e3e842819bb2501a9483cbc5be47177ade607'}
+
+
+def study_commit(target, fuzzer, rep):
+    if fuzzer == 'afl':
+        return AFL_LATER if target == 'mujs' and rep >= 4 else AFL_FIRST
+    if fuzzer == 'hyllfuzz':
+        return BASELINES[target]
+    if fuzzer == 'smart':
+        return MUJS_FIRST if target == 'mujs' and rep == 1 else SIZE_CAP
+
+
 def apply_review(runs, review, final_study=False):
     """Only a supplied target-specific review can group listed clean commits."""
     for target, entry in review.items():
@@ -412,18 +431,30 @@ def apply_review(runs, review, final_study=False):
                 and all(isinstance(c, str) and len(c) == 40 and
                         all(ch in '0123456789abcdef' for ch in c) for c in commits)
                 and len(commits) == len(set(commits)), 'List distinct full lowercase commit hashes')
+        restart = target == 'mujs' and set(commits) == {MUJS_FIRST, SIZE_CAP}
         if final_study:
-            require(target == 'mujs' and set(commits) == {MUJS_FIRST, SIZE_CAP},
-                    'Only the documented MuJS M5 restart pair is reviewed for this final study')
+            if target == 'calc':
+                allowed = {MUJS_FIRST, SIZE_CAP}
+            else:
+                require(target in BASELINES, 'Unreviewed final study target')
+                allowed = {study_commit(target, arm, rep)
+                           for arm in FUZZERS for rep in range(1, 6)}
+            require(restart or set(commits) == allowed, 'Unreviewed final study commit list')
         for run in runs:
             cond = run['conditions']
-            if final_study:
-                rep = run.get('evaluated_rep')
-                if not rep or run['meta']['commit'] != (MUJS_FIRST if rep == 1 else SIZE_CAP):
+            if not cond or cond['target'] != target:
+                continue
+            if cond['commit'] not in commits:
+                run['warnings'].append('Commit outside supplied review; exact commit matching retained')
+                continue
+            if final_study and target != 'calc':
+                arm = run['meta']['fuzzer']
+                rep = run.get('evaluated_rep') or run['meta']['rep']
+                if (restart and not run.get('evaluated_rep')) or cond['commit'] != study_commit(target, arm, rep):
+                    run['warnings'].append('Commit review does not cover this arm/repetition')
                     continue
-            if cond and cond['target'] == target and cond['commit'] in commits:
-                cond['commit'] = 'reviewed:' + ','.join(sorted(commits))
-                run['warnings'].append('Explicit commit comparability review: ' + entry['approval'])
+            cond['commit'] = 'reviewed:' + ','.join(sorted(commits))
+            run['warnings'].append('Explicit commit comparability review: ' + entry['approval'])
 
 
 def afl_comparison(groups, by_group):
@@ -685,7 +716,7 @@ def main(argv=None):
     parser.add_argument('--png', action='store_true', help='Optional presentation PNGs using Matplotlib')
     parser.add_argument('--reviewed-commits', type=Path,
                         help='Explicit per-target commit sets with an existing team approval reference')
-    parser.add_argument('--final-study', action='store_true', help='Select jq/MuJS 14400s baselines and M5-only Smart')
+    parser.add_argument('--final-study', action='store_true', help='Select 14400s jq/MuJS repetitions and calc case 01, baselines and M5-only Smart')
     parser.add_argument('--demo', action='store_true', help='Allow synthetic inputs; label all output as demonstration')
     parser.add_argument('--duration-tolerance-sec', type=float, help='Explicit nonnegative completion overhead tolerance; no official default')
     args = parser.parse_args(argv)
