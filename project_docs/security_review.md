@@ -95,3 +95,12 @@ grep -lE "socket|urllib|http\.client|subprocess|os\.system|\.claude|credentials|
 | 날짜 | 프로그램 수 | `same` | `not_repeatable` | `differs` | `queue_mismatch` | 파일·네트워크 접근 시도 | 판단 |
 |---|---|---|---|---|---|---|---|
 | (12/15 이후) | | | | | | | |
+
+## 2026-12-16 생성 프로그램 격리 동일성 검증 결과 (노트북 실측)
+
+도구: hyllfuzz/agent/tools/sandbox_equivalence.py --queue (브랜치 fix/generator-sandbox)
+대상: MuJS smart 5회 + calc smart 1회의 생성 프로그램 566개.
+결과: before_sha == after_sha 전부, first_diff=None 전부 -> 격리(bubblewrap) on/off 생성
+입력 바이트 완전 일치 566/566. "queue_mismatch 18"은 격리 차이가 아니라 실제 실행 때
+중복 제거/크기 제한으로 큐에 덜 들어간 것으로, before==after는 동일.
+결론: 보안 격리 적용 전후 생성 입력 동일성 확인됨(566/566). 원자료 ~/measure/sandbox_equivalence.tsv.
