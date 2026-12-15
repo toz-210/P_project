@@ -20,6 +20,13 @@ docs/figures/chapter05/06_tokens.svg
 docs/figures/chapter05/07_offline.png
 docs/figures/chapter05/07_offline.svg
 docs/figures/diagram_source_notes.md
+docs/figures/diagrams/architecture.png
+docs/figures/diagrams/architecture.svg
+docs/figures/diagrams/draw.py
+docs/figures/diagrams/units.png
+docs/figures/diagrams/units.svg
+docs/figures/diagrams/validation.png
+docs/figures/diagrams/validation.svg
 eval/reports/submission/README.md
 eval/reports/submission/appendix_B.md
 eval/reports/submission/chapter05.md
