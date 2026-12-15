@@ -61,8 +61,10 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(generator.run_program("syntax error here"), [])
         self.assertEqual(generator.run_program("def generate(rng):\n    return 42"), [])
         self.assertEqual(generator.run_program("def generate(rng):\n    return 'ab'", count=2), [b"ab"])
-        with mock.patch.object(globals, "GEN_MAX_INPUT_BYTES", 4):
-            self.assertEqual(generator.run_program("def generate(rng):\n    return b'x' * 10"), [])
+        with mock.patch.object(globals, "MAX_GEN_INPUT_BYTES", 4):
+            out = generator.run_program("def generate(rng):\n    return b'x' * 10", count=1)
+        self.assertEqual([type(x) for x in out], [generator.Oversize])   # kept as its size only
+        self.assertEqual(len(out[0]), 10)
 
     def test_infinite_loop_is_stopped_and_keeps_earlier_inputs(self):
         code = ("import time\n"
@@ -307,6 +309,123 @@ class QueueAllTest(SolverTest):
     test_without_a_flip_the_first_input_is_queued_like_the_original = None
     test_missing_or_broken_program_is_a_counted_bad_answer = None
     test_off_uses_the_original_prompt_and_answer = None
+
+
+class SizeCapTest(unittest.TestCase):
+    """MAX_GEN_INPUT_BYTES: oversize generated inputs are dropped whole and logged."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = globals.agent_output_dir
+        globals.agent_output_dir = self.tmp.name
+        self.log = os.path.join(self.tmp.name, generator.OVERSIZE_LOG)
+
+    def tearDown(self):
+        globals.agent_output_dir = self.saved
+        self.tmp.cleanup()
+
+    def dropped(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return [json.loads(l) for l in f]
+
+    def test_the_limit_is_2048_bytes(self):
+        self.assertEqual(globals.MAX_GEN_INPUT_BYTES, 2048)
+
+    def test_larger_input_is_dropped_and_logged(self):
+        cap = globals.MAX_GEN_INPUT_BYTES
+        self.assertFalse(generator.admit(b"x" * (cap + 1), "/src/jsparse.c:408", 7))
+        self.assertFalse(generator.admit(generator.Oversize(65645), "/src/jsparse.c:408", 7))
+        rows = self.dropped()
+        self.assertEqual([r["size"] for r in rows], [cap + 1, 65645])
+        self.assertEqual(set(rows[0]), {"ts", "roadblock", "generator", "size"})
+        self.assertEqual(rows[0]["generator"], "call_000007.py")
+
+    def test_smaller_and_exact_size_inputs_pass(self):
+        cap = globals.MAX_GEN_INPUT_BYTES
+        self.assertTrue(generator.admit(b"x" * (cap - 1), "/src/a.c:1", 1))
+        self.assertTrue(generator.admit(b"x" * cap, "/src/a.c:1", 1))
+        self.assertTrue(generator.admit(b"", "/src/a.c:1", 1))
+        self.assertEqual(self.dropped(), [])
+
+    def test_no_log_file_without_an_agent_folder(self):
+        globals.agent_output_dir = ""
+        self.assertFalse(generator.admit(b"x" * 5000, "/src/a.c:1", 1))
+        self.assertFalse(os.path.exists(self.log))
+
+
+SIZES = """
+SIZES = [2049, 2048, 2047, 10, 70000]
+def generate(rng):
+    n = SIZES[getattr(generate, 'i', 0) % len(SIZES)]
+    generate.i = getattr(generate, 'i', 0) + 1
+    return bytes([97 + n % 26]) * n
+"""
+
+
+class SizeCapQueueTest(QueueAllTest):
+    """The size check in the queue-all path of prompt.py."""
+
+    def dropped(self):
+        path = os.path.join(globals.agent_output_dir, generator.OVERSIZE_LOG)
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(l) for l in f]
+
+    def test_only_inputs_within_the_limit_reach_the_queue(self):
+        os.makedirs(globals.agent_output_dir, exist_ok=True)
+        self.assertTrue(self.solve(response(SIZES)))
+        names, data = self.seeds()
+        self.assertEqual(sorted(len(d) for d in data), [10, 2047, 2048])
+        self.assertEqual(names[0].split(",")[0], "id:000000")     # ids stay contiguous
+        self.assertEqual(globals.current_agent_input_id, 3)
+        rows = self.dropped()
+        self.assertEqual(sorted(r["size"] for r in rows), [2049, 70000])
+        self.assertEqual({r["generator"] for r in rows}, {"call_%06d.py" % globals.llm_call_id})
+        self.assertEqual({r["roadblock"] for r in rows}, {"parse.c:42"})
+
+    def test_call_log_line_is_unchanged(self):
+        os.makedirs(globals.agent_output_dir, exist_ok=True)
+        self.solve(response(SIZES))
+        llm_log.resolve_imported(0)
+        rec = self.records()
+        self.assertEqual(len(rec), 1)
+        self.assertEqual(tuple(rec[0]), llm_log.FIELDS)
+        self.assertEqual(rec[0]["result"], "solved")
+
+    def test_all_inputs_too_large_is_the_existing_error(self):
+        os.makedirs(globals.agent_output_dir, exist_ok=True)
+        self.assertFalse(self.solve(response("def generate(rng):\n    return b'y' * 5000")))
+        self.assertEqual(os.listdir(self.queue), [])
+        self.assertEqual([r["result"] for r in self.records()], ["error"])
+        self.assertEqual(len(self.dropped()), 1)
+
+    def test_first_version_also_drops_oversize(self):
+        os.makedirs(globals.agent_output_dir, exist_ok=True)
+        globals.GEN_QUEUE_ALL = False
+        self.assertTrue(self.solve(response("def generate(rng):\n    return b'y' * 5000 if rng.random() < 0.5 else b'zz'")))
+        self.assertEqual(self.seeds()[1], [b"zz"])
+        self.assertTrue(len(self.dropped()) >= 1)
+
+    def test_baseline_path_has_no_size_check(self):
+        globals.generator_mode = False
+        big = "x" * 5000
+        self.assertTrue(self.solve("```my_answer: b'" + big + "'```"))
+        self.assertEqual(self.seeds()[1], [big.encode()])
+        self.assertEqual(self.dropped(), [])
+
+    # the queue-all tests are inherited and run once in QueueAllTest
+    test_every_distinct_input_is_queued_for_the_same_roadblock = None
+    test_no_autotrace_run_picks_among_the_inputs = None
+    test_one_log_line_settled_by_the_first_import_of_any_seed = None
+    test_expired_call_is_unsolved_once = None
+    test_condition_is_rewarded_once_per_call = None
+    test_single_input_makes_no_group = None
+    test_missing_program_queues_nothing_and_logs_an_error = None
+    test_method_2_still_queues_one_judged_input = None
+    test_tools_can_find_every_seed_of_the_call = None
 
 
 class PaceTest(unittest.TestCase):

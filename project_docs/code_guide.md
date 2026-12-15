@@ -283,7 +283,7 @@ flowchart TD
 | `GEN_INPUTS`, `GEN_CHECK_MAX` | 32, 16 | 방법 5 생성 입력 수, 처음 방식에서 직접 확인하는 수 |
 | `GEN_QUEUE_ALL` | 켬 | 방법 5에서 생성 입력 전부 넣기(`GEN_QUEUE_ALL=0`이면 하나만) |
 | `MIN_CALL_INTERVAL_SEC` | 방법 5면 30, 아니면 0 | 정체 중 한 회차가 끝난 뒤 다음 회차까지 최소 간격(초) |
-| `GEN_TIMEOUT_SEC`, `GEN_MAX_INPUT_BYTES` | 20, 1 MiB | 방법 5 프로그램 시간 제한, 입력 크기 상한 |
+| `GEN_TIMEOUT_SEC`, `MAX_GEN_INPUT_BYTES` | 20, 2,048바이트 | 방법 5 프로그램 시간 제한, 큐에 넣는 입력 크기 상한(넘으면 `generator.admit()`이 버리고 `oversize_dropped.jsonl`에 기록) |
 
 숫자는 예비 실행 뒤 조정할 수 있습니다. 바꾸면 `decisions.md`에 기록합니다.
 

@@ -111,7 +111,17 @@ LOOKAHEAD_LINES: list = [30, 60, 120]
 generator_mode: bool = "m5" in smart_methods
 GEN_INPUTS: int = 32
 GEN_TIMEOUT_SEC: int = 20
-GEN_MAX_INPUT_BYTES: int = 1 << 20
+# Largest generated input put in the agent queue; larger ones are dropped whole
+# (cutting a JavaScript or JSON input breaks its syntax) and logged in
+# <agent out>/oversize_dropped.jsonl. In mujs/smart/m5_02 a 65,645-byte input
+# kept afl-fuzz -M in its deterministic stages for the last 142 minutes of the
+# run (no new path, and AFL syncs agent seeds only between queue entries).
+# Normal runs (hyllfuzz/03, smart/m5_01) had agent inputs of at most 878 and 662
+# bytes; 2,048 is over twice that and over 30 times below the inputs that did
+# harm. Deterministic stages grow with input size, so 2,048 bytes should bound
+# one entry to about ten minutes (an estimate, not a measurement). Set from the
+# data before the fix, without looking at runs made with it (decisions.md).
+MAX_GEN_INPUT_BYTES: int = 2048
 # Queue every distinct generated input; AFL keeps the ones that add coverage
 # when it syncs them. GEN_QUEUE_ALL=0 restores the first version: check up to
 # GEN_CHECK_MAX inputs on the AutoTrace build and queue one. With method 2 on,
