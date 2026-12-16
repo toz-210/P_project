@@ -580,18 +580,23 @@ MuJS 기준선 5회(`mujs/hyllfuzz/01`~`05`)의 `llm_calls.jsonl`, `llm_io/*_met
 
 4-3절에서 "아직 돌리지 않았다"고 적은 `llm_input_outcome.py`(정확한 성공 / 우연한 성공 / 실패 분류)를 2026-12-16에 실제로 돌렸습니다. agent 큐의 각 입력을 AutoTrace 빌드로 다시 실행해, 파일 이름에 적힌 조건의 덮이지 않았던 분기를 탔으면 **정확(exact)**, 아니고 AFL이 `+cov`로 반입했으면 **우연(incidental)**, 둘 다 아니면 **실패(failed)**로 셉니다.
 
-- 드라이버와 집계: `hyllfuzz/experimental/measure/`(`run_outcome_mujs.sh`, `outcome_full.sh`, `agg_outcome.py`). 측정 도구 본체는 `hyllfuzz/agent/tools/llm_input_outcome.py`. 원자료 TSV는 저장소 밖 `fuzzer_data/measure/outcome/`(`group` 열이 분류).
+- 드라이버와 집계: `hyllfuzz/experimental/measure/`(`run_outcome_mujs.sh`, `outcome_full.sh`, `agg_outcome.py`). 측정 도구 본체는 `hyllfuzz/agent/tools/llm_input_outcome.py`. 원자료 TSV는 저장소 밖 `fuzzer_data/measure/outcome_full/`(`group` 열이 분류).
 
-**MuJS 결과(3회 합산, `agg_outcome.py` 집계):**
+이 분석은 **새 실험이 아니라 본 실험 20개 실행(MuJS·jq 각각 기준선 5회 + `smart` 5회)**의 agent 큐 입력을 재실행해 분류한 것입니다.
 
-| 비교군 | 입력 | 정확(exact) | 우연(incidental) | 실패 |
+**결과(비교군별 5회 합산, `outcome_full/`, `agg_outcome.py` 집계):**
+
+| 대상·비교군 | 입력 | 정확(exact) | 우연(incidental) | 실패 |
 |---|---:|---:|---:|---:|
-| 기준선(hyllfuzz) | 878 | 259 (29.5%) | 59 (6.7%) | 560 (63.8%) |
-| `smart`(방법 5) | 306 | 84 (27.5%) | 10 (3.3%) | 212 (69.3%) |
+| MuJS 기준선 | 1,436 | 410 (28.6%) | 100 (7.0%) | 926 (64.5%) |
+| MuJS `smart`(방법 5) | 478 | 125 (26.2%) | 13 (2.7%) | 340 (71.1%) |
+| jq 기준선 | 1,995 | 21 (1.1%) | 12 (0.6%) | 1,962 (98.3%) |
+| jq `smart`(방법 5) | 914 | 9 (1.0%) | 1 (0.1%) | 904 (98.9%) |
 
-- **정확률이 거의 같음(29.5% 대 27.5%)**: 방법 5(생성 프로그램)가 목표 분기를 실제로 뒤집는 능력은 기준선과 동급. 우연한 성공은 오히려 `smart`가 적음(3.3% 대 6.7%) → 성공이 운보다 겨냥에서 나옴.
-- 한계: **MuJS만**. jq는 `outcome_full/`가 비어 TSV가 없어 미측정. 회차별 수치는 `fuzzer_data/measure/outcome/`의 TSV. 공식 판정 지표가 아니라 참고 분석(12/14 결정으로 roadblock 단위 지표는 보고하지 않음, 6절·`report_material.md`).
-- `agg_outcome.py`의 노트북 원본은 빈 `outcome_full` 폴더와 없는 열 이름을 봐서 합계가 0으로 나왔음. 저장소 판은 실제 폴더와 `group` 열을 읽도록 고침.
+- **MuJS**: 정확률이 거의 같음(28.6% 대 26.2%) → 방법 5(생성 프로그램)가 목표 분기를 실제로 뒤집는 능력은 기준선과 동급. 우연한 성공은 오히려 `smart`가 적음(2.7% 대 7.0%) → 성공이 운보다 겨냥에서 나옴.
+- **jq**: 둘 다 정확률 ~1%뿐 → jq의 roadblock은 LLM이 정확히 뒤집기 어려움(jq에서 LLM 효과가 작은 것과 일치). 방법 5도 기준선과 다르지 않음.
+- 공식 판정 지표가 아니라 참고 분석(12/14 결정으로 roadblock 단위 지표는 보고하지 않음, 6절·`report_material.md`). 회차별 수치는 `fuzzer_data/measure/outcome_full/`의 TSV 20개(+`full.log`).
+- `outcome/`는 완전판 전에 일부만(MuJS 기준선 3 + `smart` 3) 돌려 본 초기 부분 분석. `agg_outcome.py`의 노트북 원본은 빈 폴더와 없는 열 이름을 봐서 합계가 0으로 나왔고, 저장소 판은 실제 폴더와 `group` 열을 읽도록 고침.
 
 **ASan 재실행(`asan_run.sh`, `asan_replay.py`):** 끝난 실행의 큐 표본·hang 입력을 sanitizer 빌드(MuJS `make sanitize`, calc `-fsanitize=address`)로 다시 실행해 죽지 않고 지나간 메모리 오류를 찾음. calc queue 표본 1,500개 중 **32 hit**, hang 985개 중 **3 hit**. 유형·스택 분류는 `asan_classify.py`(로그 `fuzzer_data/measure/asan.log`). 크래시의 도구별×버그별 분류는 아직 아님.
 
