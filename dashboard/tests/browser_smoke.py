@@ -67,6 +67,7 @@ def main():
                 expect(page.locator('.main-footer')).to_contain_text('Smart Fuzzer')
                 expect(page.locator('svg.chart title').first).to_contain_text('발견한 Edge 추이')
                 expect(page.locator('#content')).to_contain_text('24,566')
+                expect(page.locator('#content')).to_contain_text('발견 경로 수 10')
                 expect(page.locator('#content')).to_contain_text('02:00:00')
                 expect(page.locator('#content')).not_to_contain_text('Roadblock')
                 expect(page.locator('circle title').first).to_contain_text('초')

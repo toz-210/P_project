@@ -110,7 +110,9 @@ function overview(run) {
     kpi(ui('저장된 크래시','Saved crashes'),fmt(crashes?.count),ui('AFL 저장 입력 기준','AFL input files'),'△');
   const edgeTitle=ui('발견한 Edge 추이','Estimated edges over time');
   const costTitle=ui('누적 비용 추이','Cumulative cost over time');
-  const edge=panel(edgeTitle,ui('AFL Bitmap 비율 × 65,536','AFL bitmap fraction × 65,536'),
+  const paths=/^[0-9]+$/.test(run.stats?.paths_total)?fmt(run.stats.paths_total):t('No data');
+  const edge=panel(edgeTitle,ui('AFL Bitmap 비율 × 65,536','AFL bitmap fraction × 65,536')+
+    ' · '+ui('발견 경로 수','Paths found')+' '+paths,
     chart(edges,'edges',edgeTitle,{duration,fixed,markers:entries}),badge(ui('● 크래시','● Crash'),'amber'));
   const cost=panel(costTitle,ui('호출 종료 시각 기준 · USD','By call completion · USD'),
     chart(m?.curve||m?.cumulative?.filter(p=>p.usd!=null),'usd',costTitle,{color:'var(--blue)',duration,fixed,step:true}));
@@ -221,7 +223,7 @@ function studyPanel(selected) {
     row('Normalized C1 reduction',ratio(p.relative.normalized_C1_usd,'reduction_percent'))+
     row('P1 retention',ratio(p.relative.P1_branches,'retention_percent'))).join('');
   return panel('Matched comparisons','B6 independent runs · strict duration and provenance · Smart Fuzzer / HyLLfuzz',
-    (study?.reviewed?badge(ui('B6 본 실험 필터 · MuJS M5 재시작 예외','B6 final study · MuJS M5 restart exception'),'amber'):'')+
+    (study?.reviewed?badge(ui('B6 본 실험 필터 · 승인된 커밋 비교','B6 final study · reviewed commits'),'amber'):'')+
     (body||empty('No matching comparison','Check group availability, actual duration, commit and model.'))+
     issues.map(msg=>row('Selected run · B6',diagnostic(msg))).join(''),'','full');
 }

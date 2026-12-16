@@ -1,0 +1,21 @@
+source,relative_run,reason
+to_jeongwoo_p1,jq/smart/m5_04_aborted,aborted before the completed afternoon run
+to_jeongwoo_p1,jq/smart/m5_05_aborted,aborted before the completed afternoon run
+to_jeongwoo_1215,calc/smart/demo_01,demo only
+results_1212,mujs/smart/c_m2,candidate
+results_1212,mujs/smart/c_m2old,candidate
+results_1212,mujs/smart/c_m3,candidate
+mujs_smart_m5_excluded,mujs/smart/m5_02_noclaude,discarded before restart
+mujs_smart_m5_excluded,mujs/smart/m5_03_aborted,aborted
+incidents 5-10,mujs/smart/m5_02_oversize,documented only - discarded before restart
+main.log,mujs/smart/m2_01,preliminary
+main.log,mujs/smart/m123_01,preliminary
+results_1212,jq/hyllfuzz/01,duplicate of jq_hyllfuzz_01-05
+mujs_smart_m5_01,mujs/smart/m5_01,duplicate of mujs_smart_m5_01-05
+to_jeongwoo_1215,jq_smart/m5_01,duplicate of prior P1 archive
+to_jeongwoo_1215,jq_smart/m5_02,duplicate of prior P1 archive
+to_jeongwoo_1215,jq_smart/m5_03,duplicate of prior P1 archive
+to_jeongwoo_1215,calc/afl/01,duplicate of prior P1 archive
+to_jeongwoo_1215,calc/hyllfuzz/01,duplicate of prior P1 archive
+to_jeongwoo_1215,calc/smart/01,duplicate of prior P1 archive
+m5_offline_eval,sample.json,paired auxiliary study only
