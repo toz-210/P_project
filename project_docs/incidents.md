@@ -599,12 +599,12 @@ MuJS 기준선 5회(`mujs/hyllfuzz/01`~`05`)의 `llm_calls.jsonl`, `llm_io/*_met
 | MuJS 기준선 | 1,436 | 410 (28.6%) | 100 (7.0%) | 926 (64.5%) |
 | MuJS `smart`(방법 5) | 13,304 | 3,310 (24.9%) | 384 (2.9%) | 9,610 (72.2%) |
 | jq 기준선 | 1,995 | 21 (1.1%) | 12 (0.6%) | 1,962 (98.3%) |
-| jq `smart`(방법 5) † | 5,133 | 64 (1.2%) | 6 (0.1%) | 5,063 (98.6%) |
+| jq `smart`(방법 5) | 26,149 | 288 (1.1%) | 29 (0.1%) | 25,832 (98.8%) |
 
-- **※ 2026-12-16 정정**: `smart`(방법 5) 행은 `agent_seed_ids`(호출당 생성 입력 **전체**)를 세도록 `llm_input_outcome.py`를 고친 뒤(커밋 `e79cf3a`) 다시 측정한 값입니다. 이전 표의 MuJS `smart` 478개·jq `smart` 914개는 호출당 **첫 입력 1개만** 세던 버그값이었습니다(기준선은 호출당 입력이 1개라 영향 없음). **MuJS `smart`는 5회 전체**, **jq `smart`(†)는 대표 1회(m5_01, 5,133개)** 기준입니다 — jq는 입력당 추적·분석이 MuJS의 약 2.5배라 5회 전체 재측정이 마감 안에 끝나지 않았고, jq의 LLM 효과가 기준선·`smart` 모두 ~1%로 확립돼 한 회차(그 회차 전체 큐)로 대표합니다. 이 분석은 참고용이고 공식 판정 지표(C1·P1)와는 무관합니다.
+- **※ 2026-12-16 정정**: `smart`(방법 5) 행은 `agent_seed_ids`(호출당 생성 입력 **전체**)를 세도록 `llm_input_outcome.py`를 고친 뒤(커밋 `e79cf3a`) 다시 측정한 값입니다. 이전 표의 MuJS `smart` 478개·jq `smart` 914개는 호출당 **첫 입력 1개만** 세던 버그값이었습니다(기준선은 호출당 입력이 1개라 영향 없음). **MuJS·jq `smart` 모두 5회 전체** 기준입니다 — 자정 마감 시점엔 jq가 대표 1회(m5_01)만 반영됐다가, 이후 jq 5회 재측정이 끝나 5회 합산으로 갱신했습니다(jq는 입력당 분석이 MuJS의 ~2.5배라 늦게 끝남). 이 분석은 참고용이고 공식 판정 지표(C1·P1)와는 무관합니다.
 - **MuJS**: 정확률이 거의 같음(28.6% 대 24.9%) → 방법 5(생성 프로그램)가 목표 분기를 실제로 뒤집는 능력은 기준선과 동급. 우연한 성공은 오히려 `smart`가 적음(2.9% 대 7.0%) → 성공이 운보다 겨냥에서 나옴.
 - **jq**: 둘 다 정확률 ~1%뿐 → jq의 roadblock은 LLM이 정확히 뒤집기 어려움(jq에서 LLM 효과가 작은 것과 일치). 방법 5도 기준선과 다르지 않음.
-- 공식 판정 지표가 아니라 참고 분석(12/14 결정으로 roadblock 단위 지표는 보고하지 않음, 6절·`report_material.md`). 회차별 수치는 재측정본 `fuzzer_data/measure/outcome_fixed/`의 TSV(기준선 10 + MuJS `smart` 5 + jq `smart` 1 = 16개, +`full.log`). 수정 전 `outcome_full/`은 보관용입니다.
+- 공식 판정 지표가 아니라 참고 분석(12/14 결정으로 roadblock 단위 지표는 보고하지 않음, 6절·`report_material.md`). 회차별 수치는 재측정본 `fuzzer_data/measure/outcome_fixed/`의 TSV(기준선 10 + MuJS `smart` 5 + jq `smart` 5 = 20개, +`full.log`). 수정 전 `outcome_full/`은 보관용입니다.
 - `outcome/`는 완전판 전에 일부만(MuJS 기준선 3 + `smart` 3) 돌려 본 초기 부분 분석. `agg_outcome.py`의 노트북 원본은 빈 폴더와 없는 열 이름을 봐서 합계가 0으로 나왔고, 저장소 판은 실제 폴더와 `group` 열을 읽도록 고침.
 
 **ASan 재실행(`asan_run.sh`, `asan_replay.py`):** 끝난 실행의 큐 표본·hang 입력을 sanitizer 빌드(MuJS `make sanitize`, calc `-fsanitize=address`)로 다시 실행해 죽지 않고 지나간 메모리 오류를 찾음. calc queue 표본 1,500개 중 **32 hit**, hang 985개 중 **3 hit**. 유형·스택 분류는 `asan_classify.py`(로그 `fuzzer_data/measure/asan.log`). 크래시의 도구별×버그별 분류는 아직 아님.
