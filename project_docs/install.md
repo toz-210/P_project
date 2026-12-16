@@ -160,4 +160,5 @@ ls results/jq/smart/t00/agent/generators/          # 방법 5의 생성 프로�
 
 | 날짜 | 환경 | 커밋 | 결과 |
 |---|---|---|---|
-| (12/15 이후) | | | |
+| 2026-12-16 | WSL2 Ubuntu 22.04 (실험 노트북), 수동 1~7절(`afl`만) | `954cf7b` | 새 폴더에 clone → AFL·llvm_mode·AutoBug(e9patch) 빌드 → 단위 테스트 OK → jq 새 빌드(`/subjects/jq_repro`) → `afl` 5분: `execs_per_sec` 672.48, `paths_total` 262 (문서 기준 670.92/263과 일치). apt는 이미 설치돼 있어 그 단계만 미검증 |
+| 2026-12-16 | WSL2 Ubuntu 22.04 (실험 노트북), `scripts/install.sh --skip-apt --subjects-dir /tmp/subjects_verify --smoke-seconds 120` | `8fdf4bd` (`integration/submission`) | 맨바닥 clone → AFL·AutoBug 빌드 → jq 대상 새 빌드 → 단위 테스트(agent 179, scripts 13) 모두 OK → `afl` 120초 스모크 `execs_per_sec` 739.86, `paths_total` 235, `unique_crashes` 0, 종료 코드 0. apt는 패키지가 이미 있어 `--skip-apt`로 생략(그 외 전 과정 자동 검증) |
