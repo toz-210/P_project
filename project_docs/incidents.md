@@ -440,7 +440,7 @@ bitmap이 처음 그 값에 닿은 시각(분)과 그때까지의 호출 토큰(
 확인이 필요한 것:
 
 - jq의 기준선은 4시간 × 5회가 없습니다(`jq/hyllfuzz`는 `00`, `pre01` 1시간, `pre02` 6시간뿐. `jq/afl/01`~`05`는 `afl` 단독). jq에서 `smart`를 비교하려면 `results/jq/hyllfuzz/01`~`05`가 필요합니다.
-- 기준선 5회와 후보 3개에 `llm_input_outcome.py`를 아직 돌리지 않았습니다(정확한 성공 / 우연한 성공 / 실패).
+- 기준선 5회와 후보 3개에 `llm_input_outcome.py`를 아직 돌리지 않았습니다(정확한 성공 / 우연한 성공 / 실패). **(→ 2026-12-16에 MuJS에 대해 측정함, 5-12절)**
 - 조교 면담(12/10)의 요구: HyLLfuzz보다 무엇이 좋은지 확실하게, 크래시 결과(지금까지 모든 실행에서 `unique_crashes` 0), 퍼저 동작 영상. 실험 마감은 12/15, 최종 발표 12/17.
 - 한도: 12/10 기준 주간 14% 사용(실험의 `claude -p`는 Claude Code 항목 1%). 한도는 제약이 아니고 노트북 시간이 제약입니다. 주간 초기화는 월요일 10:00.
 
@@ -575,6 +575,27 @@ MuJS 기준선 5회(`mujs/hyllfuzz/01`~`05`)의 `llm_calls.jsonl`, `llm_io/*_met
 - calc의 커버리지 차이(경로 −2.5%)는 **주로 분기 선택의 운**: 기준선이 고른 분기 하나를 LLM 입력 하나로 넘어 마지막 30분에 경로가 늘었고, `smart`는 그 분기를 고르지 않음. 같은 분기를 방법 5 형식으로 물으면 5/5 넘을 만한 입력을 만듦(커버리지 확인은 남음)
 - 분기 선택은 두 비교군이 같은 코드(`globals.select_interesting_cond`, `FAVOR`: 점수가 가장 높은 분기 중 무작위)이고 방법 5가 바꾸지 않음. 다만 `smart`는 호출이 적어 **시도한 분기 수 자체가 적음**(210분까지 36 대 76). 넘을 수 있는 분기가 적은 대상에서는 이것이 대박 분기를 놓칠 확률을 키움. 비용을 줄이는 방법이라 피할 수 없는 맞바꿈
 - 1회 비교라 우열은 판단하지 않음. calc는 판정 대상이 아님(크래시 사례 연구, 12/13 정우와 확정)
+
+## 5-12. 정확한 성공 / 우연한 성공 측정 결과, ASan 재실행 (2026-12-16, Claude Code)
+
+4-3절에서 "아직 돌리지 않았다"고 적은 `llm_input_outcome.py`(정확한 성공 / 우연한 성공 / 실패 분류)를 2026-12-16에 실제로 돌렸습니다. agent 큐의 각 입력을 AutoTrace 빌드로 다시 실행해, 파일 이름에 적힌 조건의 덮이지 않았던 분기를 탔으면 **정확(exact)**, 아니고 AFL이 `+cov`로 반입했으면 **우연(incidental)**, 둘 다 아니면 **실패(failed)**로 셉니다.
+
+- 드라이버와 집계: `hyllfuzz/experimental/measure/`(`run_outcome_mujs.sh`, `outcome_full.sh`, `agg_outcome.py`). 측정 도구 본체는 `hyllfuzz/agent/tools/llm_input_outcome.py`. 원자료 TSV는 저장소 밖 `fuzzer_data/measure/outcome/`(`group` 열이 분류).
+
+**MuJS 결과(3회 합산, `agg_outcome.py` 집계):**
+
+| 비교군 | 입력 | 정확(exact) | 우연(incidental) | 실패 |
+|---|---:|---:|---:|---:|
+| 기준선(hyllfuzz) | 878 | 259 (29.5%) | 59 (6.7%) | 560 (63.8%) |
+| `smart`(방법 5) | 306 | 84 (27.5%) | 10 (3.3%) | 212 (69.3%) |
+
+- **정확률이 거의 같음(29.5% 대 27.5%)**: 방법 5(생성 프로그램)가 목표 분기를 실제로 뒤집는 능력은 기준선과 동급. 우연한 성공은 오히려 `smart`가 적음(3.3% 대 6.7%) → 성공이 운보다 겨냥에서 나옴.
+- 한계: **MuJS만**. jq는 `outcome_full/`가 비어 TSV가 없어 미측정. 회차별 수치는 `fuzzer_data/measure/outcome/`의 TSV. 공식 판정 지표가 아니라 참고 분석(12/14 결정으로 roadblock 단위 지표는 보고하지 않음, 6절·`report_material.md`).
+- `agg_outcome.py`의 노트북 원본은 빈 `outcome_full` 폴더와 없는 열 이름을 봐서 합계가 0으로 나왔음. 저장소 판은 실제 폴더와 `group` 열을 읽도록 고침.
+
+**ASan 재실행(`asan_run.sh`, `asan_replay.py`):** 끝난 실행의 큐 표본·hang 입력을 sanitizer 빌드(MuJS `make sanitize`, calc `-fsanitize=address`)로 다시 실행해 죽지 않고 지나간 메모리 오류를 찾음. calc queue 표본 1,500개 중 **32 hit**, hang 985개 중 **3 hit**. 유형·스택 분류는 `asan_classify.py`(로그 `fuzzer_data/measure/asan.log`). 크래시의 도구별×버그별 분류는 아직 아님.
+
+**계보 역추적 스크립트(5-11절):** `hyllfuzz/agent/tools/analyze.py`. 데이터 경로는 `ANALYZE_BASE`로 지정(기본 `fuzzer_data/calc_analysis`), `python3 analyze.py hyllfuzz smart`처럼 실행.
 
 ## 6. 고쳐야 할 것
 
