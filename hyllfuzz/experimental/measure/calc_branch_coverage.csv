@@ -1,0 +1,5 @@
+run,group,scope,branch_covered,branch_total,branch_percent
+afl/01,afl,official,5956,26794,22.2
+hyllfuzz/01,hyllfuzz,official,6681,26794,24.9
+smart/01,smart,official,6487,26794,24.2
+smart/demo_01,smart,demo_excluded,8184,26794,30.5
