@@ -104,8 +104,14 @@ fi
 # ---- 3. build the subject (jq by default) ---------------------------------
 AFLCC="$REPO_ROOT/hyllfuzz/afl-clang-fast"
 AFLCXX="$REPO_ROOT/hyllfuzz/afl-clang-fast++"
-build_jq() {
+ensure_subjects_dir() {
+  [ -d "$SUBJECTS_DIR" ] && [ -w "$SUBJECTS_DIR" ] && return 0
+  mkdir -p "$SUBJECTS_DIR" 2>/dev/null && return 0
+  echo "    creating $SUBJECTS_DIR (needs sudo)"
   sudo mkdir -p "$SUBJECTS_DIR" && sudo chown "$USER" "$SUBJECTS_DIR"
+}
+build_jq() {
+  ensure_subjects_dir
   cd "$SUBJECTS_DIR"
   if [ ! -d jq ]; then
     git clone https://github.com/jqlang/jq.git
