@@ -1,0 +1,3 @@
+﻿target,scope,smart_n,hyllfuzz_n,C1_usd_reduction_pct,C1_timeout_scenario_USD_reduction_pct,total_tokens_reduction_pct,P1_branches_retention_pct,C1_target_30pct,P1_target_95pct,hyllfuzz_C1_usd,hyllfuzz_P1_percent,smart_C1_usd,smart_P1_percent
+mujs,공식,5,5,64.18159889036505,64.23002942920448,66.27827218280319,110.95070639768029,met,met,4.08222186,53.23152709359606,1.4621866,59.060755336617405
+jq,공식,5,5,46.02052511540482,46.181402993838226,50.97731443419335,100.09123047097732,met,met,5.86761914,22.104865137383413,3.16731,22.125031509957147

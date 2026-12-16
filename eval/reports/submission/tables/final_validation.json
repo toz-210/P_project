@@ -1,0 +1,38 @@
+{
+  "run_count": 33,
+  "repeated": 30,
+  "case": 3,
+  "queue_files_checked": 83132,
+  "sha256_mismatches": 0,
+  "all_final_only": true,
+  "calls": 5118,
+  "inconsistent_token_records": 0,
+  "b6_pair_tests": 6,
+  "individual_exit_missing": [
+    "jq-afl-01",
+    "jq-afl-02",
+    "jq-afl-03",
+    "jq-afl-04",
+    "jq-afl-05",
+    "jq-smart-m5_04",
+    "jq-smart-m5_05",
+    "mujs-afl-01",
+    "mujs-afl-02",
+    "mujs-afl-03",
+    "mujs-afl-04",
+    "mujs-afl-05"
+  ],
+  "missing_p1_summary": [
+    "jq/smart/m5_04",
+    "jq/smart/m5_05"
+  ],
+  "time_uncertain_calls": 58,
+  "P2": null,
+  "E1": null,
+  "warnings": [
+    "No time-series P1",
+    "New jq 04/05 archived queue times postdate completion",
+    "Case signals are from the supplied classifications only",
+    "No multiple testing correction"
+  ]
+}
