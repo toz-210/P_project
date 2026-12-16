@@ -2,6 +2,56 @@
 
 Hyllfuzz is a hybrid fuzzer that combines greybox fuzzing with LLM-based concolic execution to maximize code coverage. In Hyllfuzz, the LLM-based concolic execution engine is designed as a plug-in that seamlessingly integrates with greybox fuzzers, without requiring any modifications to their source code. The seed corpus of the greybox fuzzer serves as the only bridge between the greybox fuzzer and the LLM-based concolic execution engine. 
 
+## Smart Fuzzer (team fork)
+
+This repository is a modified HyLLfuzz (Meng et al.) that lowers LLM call cost
+while keeping branch coverage. The fuzzer lives in `hyllfuzz/`; the evaluation
+tools and read-only dashboard live in `eval/` and `dashboard/`. The full,
+step-by-step setup guide (Korean) is `project_docs/install.md`.
+
+### Platform support
+
+| Component | Linux x86-64 | Windows | macOS / ARM |
+| --- | --- | --- | --- |
+| Fuzzer (`afl` / `hyllfuzz` / `smart`) | yes | WSL2 Ubuntu 22.04 | no — AutoTrace/e9patch are x86-64 Linux only |
+| Evaluation + dashboard (Python 3, stdlib only) | yes | yes | yes |
+
+The fuzzer cannot run natively on macOS or ARM. Windows users run it inside
+WSL2 Ubuntu 22.04 (the same environment as our experiment laptop). The
+evaluation/dashboard side is pure Python 3.10+ and runs on any OS, so results
+can be analyzed and viewed on macOS or Windows.
+
+### One-command setup (Ubuntu 22.04 / WSL2)
+
+```bash
+git clone <this-repo> ~/P_project && cd ~/P_project
+scripts/install.sh        # system deps + build AFL/AutoBug + build jq + unit tests + 5-min smoke run
+```
+
+`scripts/install.sh --help` lists options (`--target mujs|calc`, `--gcovr`,
+`--no-smoke`, `--skip-apt`, ...). In WSL2, keep the repository under `~/` (not
+`/mnt/c/`), or AFL will be very slow.
+
+### Run the fuzzer (one comparison group at a time)
+
+```bash
+scripts/run_one.sh afl      jq results/jq/afl/t00      300
+scripts/run_one.sh hyllfuzz jq results/jq/hyllfuzz/t00 300
+SAVE_LLM_IO=1 scripts/run_one.sh smart jq results/jq/smart/t00 300 --methods m5
+```
+
+`hyllfuzz` and `smart` need the Claude CLI (`claude`) logged in; see
+`project_docs/install.md` section 5. The full experiment uses `14400` (4 h).
+
+### Evaluation + dashboard (any OS with Python 3.10+)
+
+```bash
+python3 -m unittest discover eval/tests           # evaluation tool tests
+python3 -m dashboard.server --results-root results  # then open http://127.0.0.1:3000
+```
+
+See `eval/README.md` and `dashboard/README.md` for details.
+
 ## Folder structure
 
 ```

@@ -4,6 +4,17 @@
 - 대상: 처음 보는 사람. 저장소의 jq를 대상으로 `afl` 5분, 이어서 `smart`(방법 5) 5분을 돌리는 데까지 갑니다. 다른 대상(MuJS, calc)은 마지막 절에 있습니다.
 - 커밋: 실험에 쓴 커밋은 `f1f5e0a`, 제출 커밋은 `security_review.md`의 조치 뒤에 정합니다. 따라 할 때는 제출 커밋을 받습니다.
 
+## 자동 설치 (한 줄)
+
+저장소를 clone한 뒤 아래 한 줄이면 1~7절(패키지 설치, AFL·AutoBug 빌드, jq 대상 빌드, 테스트, 5분 스모크 실행)을 자동으로 합니다. Ubuntu 22.04 / WSL2 x86-64 전용입니다.
+
+```bash
+scripts/install.sh                 # 전체 (jq, 약 10분 + 빌드 시간)
+scripts/install.sh --help          # 옵션: --target mujs|calc, --gcovr, --no-smoke, --skip-apt ...
+```
+
+LLM(`smart`, `hyllfuzz`)까지 쓰려면 5절의 `claude` 로그인을 따로 합니다. 아래는 스크립트가 하는 일을 단계별로 설명한 수동 안내이며, 문제가 생기면 참고합니다.
+
 ## 0. 필요한 것
 
 | 항목 | 내용 |
