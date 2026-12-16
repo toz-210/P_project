@@ -199,15 +199,22 @@ flowchart TD
 |---|---|---|
 | `agent/dict_stage.py` | 1 | slice에서 상수 뽑기 → 시드에 넣어 후보 만들기 → 직접 실행해 확인. 혼자 실행하는 명령 포함 |
 | `agent/roadblock_state.py` | 2 | roadblock마다 시도 수, 레벨, 결과 대기, skip 상태. `Attempt`가 호출 한 번의 결과를 받아 반영 |
-| `agent/input_probe.py` | 3 (1·5도 사용) | **후보 입력을 AutoTrace 빌드로 실행해 그 조건에서 어느 분기를 탔는지 읽는 공용 도구**(`run_input`)와 방법 3의 판별 |
+| `agent/input_probe.py` | 3 (1·5도 사용) | **후보 입력을 AutoTrace 빌드로 실행해 그 조건에서 어느 분기를 탔는지 읽는 공용 도구**(`run_input`), 방법 1·3이 쓰는 빠른 분기 확인(`Prober`), 방법 3의 판별 |
 | `agent/lookahead.py` | 4 | 조건 줄 다음부터 함수 끝까지 소스를 잘라 slice에 붙임 |
-| `agent/generator.py` | 5 | 프롬프트의 답 형식 교체, LLM이 쓴 생성 프로그램을 격리 실행, 만든 입력 중 하나 고르기 |
+| `agent/generator.py` | 5 | 프롬프트의 답 형식 교체, LLM이 쓴 생성 프로그램을 격리 실행, 만든 입력 전부 돌려주기(처음 방식: 하나 고르기) |
 
 `input_probe.run_input`이 하는 일을 알아 두면 방법 1·3·5가 모두 이해됩니다.
 
 1. 입력을 임시 파일로 쓰고 AutoTrace 빌드로 실행해 trace를 만듭니다.
 2. 임시 폴더에서 `autobug get-branch`를 돌려 `BRANCH.dump`를 읽습니다. 시드 감시 스레드도 작업 폴더에 같은 이름의 파일을 쓰므로, 겹치지 않게 임시 폴더를 씁니다.
 3. `{조건: 탄 분기 집합}`을 돌려줍니다. 호출하는 쪽은 "목표 조건에서 아직 안 덮인 분기를 탔나"를 봅니다.
+
+방법 1·3은 `run_input` 대신 **빠른 분기 확인**(`input_probe.Prober`, `incidents.md` 5-4절)을 씁니다. 2단계의 `get-branch`가 시간의 약 90%를 쓰기 때문입니다.
+
+1. 시드를 한 번 실행해, 기록에서 목표 조건의 줄이 나올 때마다 그 뒤에 같은 함수 안에서 실행된 줄 3개(`FAST_CHECK_LINES`)를 모아 둡니다(`successor_signatures`). `CLL`~`RET` 사이(호출된 함수의 줄)는 건너뜁니다. 어느 분기를 탔는지는 조건 바로 뒤에 어느 줄이 실행됐는지로 드러납니다.
+2. 후보를 실행해 같은 방법으로 줄을 모읍니다. 모은 묶음의 집합이 시드와 **완전히 같을 때만** "시드와 같은 분기"로 보고 `get-branch`를 건너뜁니다. 조건 줄이 아예 없으면 "도달하지 못함"입니다. 2026-12-09 전에는 "시드 묶음의 부분집합"이면 같다고 봤는데, 반복문 안의 조건에서 틀렸습니다(시드는 두 분기를 다 지나고 후보는 한쪽만 지나도 "같음"이 됨, `incidents.md` 5-5절).
+3. 그 밖의 후보는 `get-branch`로 확정합니다(정밀 확인). 이때 기록에서 **목표 조건이 있는 파일의 줄만 남겨**(`trim_trace`, `TRIM_TRACE=0`으로 끔) 넘깁니다. `get-branch`는 기록의 줄 하나하나가 어느 `if`/`switch`의 어느 가지 안에 있는지 보고 그 조건의 분기 결과에 더하는데, 한 조건 안의 줄은 모두 그 조건의 파일에 있으므로 다른 파일의 줄을 빼도 그 조건의 결과는 같습니다. 대신 읽는 줄과 분석하는 소스 파일이 크게 줄어듭니다. 조건과 본문이 한 줄에 있으면 줄로는 구분되지 않는데, `get-branch`도 줄 단위로 판정하므로 마찬가지입니다.
+4. 시드의 기록에 조건 줄이 보이지 않으면(조건이 여러 줄에 걸친 경우 등) 그 roadblock은 모든 후보를 정밀 확인합니다. `FAST_BRANCH_CHECK=0` 환경 변수로 끌 수 있습니다. 원본의 시드 분석(`Cond_Tracker`)과 방법 5는 이것을 쓰지 않습니다.
 
 ---
 
@@ -219,17 +226,19 @@ flowchart TD
 |---|---|---|---|---|---|
 | 1 사전 단계 | slice의 상수를 시드에 넣은 후보를 직접 실행해 보고, 뚫리면 LLM을 안 부름 | roadblock당 첫 호출 전 한 번 | `dict_stage.py`, `task.try_dictionary` | `decision: "dict"` | `design_dictionary_stage.md` |
 | 2 문맥 확장 | 작은 slice로 시작해 실패할 때마다 키움, 5번 실패하면 skip | 매 호출 | `roadblock_state.py`, `task.run_escalating` | `context_level`, `decision: "skip"` | `design_context_escalation.md` |
-| 3 미루기 | 시드의 바이트를 바꿔 실행해도 분기가 안 바뀌면 입력과 무관으로 보고 뒤로 미룸 | roadblock당 첫 호출 전 한 번 | `input_probe.py`, `task.defer_if_input_independent` | `decision: "defer"` | `design_input_independent.md` |
+| 3 미루기 | AFL 큐의 다른 시드 8개를 실행해도 조건 줄의 실행 횟수와 바로 뒤 줄이 시드와 모두 같으면 입력과 무관으로 보고 뒤로 미룸(2026-12-10까지는 바이트 변형으로 분기가 바뀌는지 봄) | roadblock당 첫 호출 전 한 번 | `input_probe.py`, `task.defer_if_input_independent` | `decision: "defer"` | `design_input_independent.md` |
 | 4 뒤쪽 검사 | 조건 뒤 함수 끝까지의 코드를 보여 주고 뒤쪽 검사까지 만족하게 함 | 매 호출 | `lookahead.py`, `task.solve_cond` | (그대로) | `design_lookahead.md` |
-| 5 생성 프로그램 | 입력 대신 `generate(rng)` 프로그램을 받아 여러 입력을 만들고 하나를 고름 | 매 호출 | `generator.py`, `prompt.generate_input_to_cond` | (그대로) | `design_generator.md` |
+| 5 생성 프로그램 | 입력 대신 `generate(rng)` 프로그램을 받아 여러 입력을 만들고 전부 넣음. 정체 중 호출 사이 최소 간격(기본 30초, `main.may_solve`) | 매 호출 | `generator.py`, `prompt.generate_input_to_cond`, `main.py`, `llm_log.add_pending`, `globals.claim_group_reward` | (그대로) | `design_generator.md` |
 
 ### 방법 2의 실패 세기 (가장 헷갈리는 부분)
 
 | 호출 결과 | 시도 수 | 레벨 | 그 밖에 |
 |---|---|---|---|
 | 형식 오류(답이 없음, 방법 5에서 프로그램 없음·전부 예외) | +1 | +1 | |
-| unsolved(600초 안에 AFL이 안 가져감) | +1 | +1 | 결과가 나올 때까지 그 roadblock은 안 고름 |
-| solved | 0으로 | 0으로 | |
+| 즉시 판정: 안 뒤집힘(2026-12-10부터 기본) | +1 | +1 | 같은 회차에서 같은 시드로 바로 다시 호출 |
+| 즉시 판정: 뒤집힘 | 0으로 | 0으로 | 회차 끝 |
+| unsolved(600초 안에 AFL이 안 가져감, `M2_IMMEDIATE_VERDICT=0`일 때) | +1 | +1 | 결과가 나올 때까지 그 roadblock은 안 고름 |
+| solved(`M2_IMMEDIATE_VERDICT=0`일 때) | 0으로 | 0으로 | |
 | 환경 오류(타임아웃, 한도 초과, 빈 응답, CLI 오류) | 그대로 | 그대로 | 60초 동안 새 호출 안 함 |
 | 시도 수가 5가 됨 | | | `skip` 한 줄 기록, 다시 안 고름 |
 
@@ -265,12 +274,16 @@ flowchart TD
 | `smart_methods` | `SMART_METHODS`에서 | 켜진 방법 목록 |
 | `CONTEXT_LEVELS` | 3/끔/300, 10/켬/1000, 20/켬/3000 | 방법 2 레벨별 앞뒤 줄 수/선언/토큰 |
 | `MAX_ROADBLOCK_ATTEMPTS` | 5 | 방법 2 상한 |
-| `PROBE_MUTANTS`, `PROBE_MAX_BYTES`, `PROBE_MIN_REACHED` | 8, 8, 2 | 방법 3 변형 수, 바꿀 바이트 최대, 판정에 필요한 최소 도달 수 |
+| `M2_IMMEDIATE_VERDICT` | 켬 | 방법 2 즉시 판정(환경 변수 `M2_IMMEDIATE_VERDICT=0`으로 끔) |
+| `PROBE_RULE`, `PROBE_QUEUE_SEEDS` | `queue`, 8 | 방법 3 판별 규칙(`mutants`는 처음 규칙), 실행할 큐 시드 수 |
+| `PROBE_MUTANTS`, `PROBE_MAX_BYTES`, `PROBE_MIN_REACHED` | 8, 8, 2 | 방법 3 처음 규칙의 변형 수, 바꿀 바이트 최대, 판정에 필요한 최소 실행 수(두 규칙 공통) |
 | `PROBE_EXEC_TIMEOUT_SEC` | 10 | 후보 실행 1번의 시간 제한 |
 | `DICT_MAX_CONSTANTS`, `DICT_MAX_CANDIDATES` | 16, 32 | 방법 1 상수·후보 수 |
 | `LOOKAHEAD_LINES` | 30, 60, 120 | 방법 4가 붙이는 최대 줄 수(방법 2 레벨별, 꺼져 있으면 60) |
-| `GEN_INPUTS`, `GEN_CHECK_MAX` | 32, 16 | 방법 5 생성 입력 수, 직접 확인하는 수 |
-| `GEN_TIMEOUT_SEC`, `GEN_MAX_INPUT_BYTES` | 20, 1 MiB | 방법 5 프로그램 시간 제한, 입력 크기 상한 |
+| `GEN_INPUTS`, `GEN_CHECK_MAX` | 32, 16 | 방법 5 생성 입력 수, 처음 방식에서 직접 확인하는 수 |
+| `GEN_QUEUE_ALL` | 켬 | 방법 5에서 생성 입력 전부 넣기(`GEN_QUEUE_ALL=0`이면 하나만) |
+| `MIN_CALL_INTERVAL_SEC` | 방법 5면 30, 아니면 0 | 정체 중 한 회차가 끝난 뒤 다음 회차까지 최소 간격(초) |
+| `GEN_TIMEOUT_SEC`, `MAX_GEN_INPUT_BYTES` | 20, 2,048바이트 | 방법 5 프로그램 시간 제한, 큐에 넣는 입력 크기 상한(넘으면 `generator.admit()`이 버리고 `oversize_dropped.jsonl`에 기록) |
 
 숫자는 예비 실행 뒤 조정할 수 있습니다. 바꾸면 `decisions.md`에 기록합니다.
 
@@ -287,11 +300,16 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 |---|---|
 | `test_llm_client.py` | `claude -p` 출력 해석, 모든 실패 종류, 기록 형식, solved/unsolved 판정 |
 | `test_roadblock_state.py` | 방법 2: 레벨, 실패 세기, skip, 재선택 금지, 쉬기, 꺼졌을 때 원본과 같음, 스레드 |
+| `test_immediate_verdict.py` | 방법 2 즉시 판정: 같은 회차의 재호출과 레벨, 뒤집힘 뒤 초기화, skip, 확인 실패 시 대기, 꺼졌을 때 |
 | `test_input_probe.py` | 방법 3: 판정 규칙, 실제 하위 프로세스 실행, 상대 경로, 루프 연동 |
+| `test_queue_rule.py` | 방법 3 규칙 `queue`: 실행 횟수와 줄 묶음, 큐 시드 고르기, 판정, `get-branch`를 부르지 않음 |
+| `test_fast_check.py` | 빠른 분기 확인: 기록에서 조건 뒤 줄 뽑기(호출된 함수 건너뛰기, 반복 줄, 반환·종료, 경로), `get-branch` 생략·확정·대체 경로, 부분집합은 "같음"이 아님(반복문), 기록 줄이기(목표 파일 줄만, 결과 같음), 방법 1·3에서 결과가 꺼졌을 때와 같음 |
 | `test_dict_stage.py` | 방법 1: 상수 뽑기, 후보, 뒤집힘 확인, 기록, 루프 연동, 측정 도구 |
 | `test_lookahead.py` | 방법 4: 함수 끝 찾기(문자열·주석 안 중괄호 무시), 프롬프트 반영 |
-| `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체 |
+| `test_generator.py` | 방법 5: 프로그램 꺼내기, 격리 실행(무한 루프·예외·잘못된 반환), 선택, 프롬프트 교체, 전부 넣기(한 번만 판정·보상), 호출 간격 |
 | `test_roadblock_neighbors.py` | 방법 4 측정 도구 |
+| `test_llm_input_outcome.py` | LLM 입력 결과 측정 도구: 파일 이름 읽기, 세 갈래 분류, 토큰, `llm_io`로 방법 1 입력 빼기, 폴더가 없어도 계속 |
+| `test_run_summary.py` | 실행 요약 도구: 비용 계산식, 정확한 Mann-Whitney p와 Â12, 예시 데이터, 두 묶음 비교, 깨진 줄과 없는 폴더 |
 | `scripts/tests/test_run_one.py` | 비교군별 실행, 방법 전달, 종료 처리, `run_meta.json`, 오류 코드 |
 
 테스트에서는 AutoTrace 빌드와 `autobug` 대신 같은 방식으로 동작하는 작은 가짜 스크립트를 실제로 실행합니다. **실제 퍼저와 실제 LLM으로는 아직 한 번도 돌려 보지 않았습니다**(Linux 필요).
@@ -306,6 +324,8 @@ python3 -m unittest discover scripts/tests          # run_one.sh (가짜 afl-fuz
 | `python3 hyllfuzz/agent/dict_stage.py --slice S.c --seed SEED --show` | 방법 1이 뽑는 상수와 후보 보기(Mac에서도 됨). `--cond` 등을 더 주면 실제 실행 |
 | `python3 hyllfuzz/agent/tools/dict_upper_bound.py <out>` | 기준선 실행에서 방법 1이 대신할 수 있는 몫의 상한 |
 | `python3 hyllfuzz/agent/tools/roadblock_neighbors.py <out>` | 기준선 로그에서 줄줄이·나란히 막힘의 호출 비율(방법 4의 효과 상한) |
+| `python3 hyllfuzz/agent/tools/llm_input_outcome.py <out> --subject .. --source-dir .. --analyzer ..` | agent 큐의 LLM 입력을 `Prober`의 정밀 경로로 다시 실행해, 파일 이름의 목표 조건에서 덮이지 않은 분기를 탔는지로 정확한 성공 / 우연한 성공(`+cov` 반입) / 실패로 셈. 호출 수, 토큰, 정확한 성공 1건당 토큰. 기준선과 `smart`에 똑같이 씀. 실행 결과 폴더에는 쓰지 않음 |
+| `python3 hyllfuzz/agent/tools/run_summary.py <기준 실행들> <비교 실행들>` | 끝난 실행들을 부모 폴더별로 묶어 경로, bitmap(최종과 지정 분), 호출, 오류, 토큰, C1(두 가지 캐시 단가), `sync:agent`/`+cov`, 크래시를 표로. 두 묶음이면 평균 변화율, 정확한 Mann-Whitney p, Â12. A의 빠른 확인용이고 공식 값은 정우의 B2·B4·B6 |
 
 두 측정 도구는 `SAVE_LLM_IO=1 scripts/run_one.sh hyllfuzz jq <out> 3600`으로 기준선을 한 번 돌린 결과에 씁니다.
 

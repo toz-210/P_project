@@ -1,6 +1,6 @@
 # 실험 장비
 
-- 상태: 환경 구성 완료, `afl` 5분 실행 확인 (2026-12-03). `claude` 설치와 agent 실행은 아직
+- 상태: 환경 구성 완료(2026-12-03), agent 실행 확인(12/3~), 대상 3개(jq, MuJS, calc)의 AFL·AutoTrace·gcov 빌드 완료(2026-12-13)
 - 관련 문서: `evaluation_metrics.md`의 통제 조건("장비, 코어 수, 실행 시간은 모두 같게 고정"), `scripts/run_one.sh`
 
 ## 한 줄 요약
@@ -51,8 +51,31 @@ Docker 대신 WSL2에 직접 설치한 이유: `benchmark/jq/Dockerfile`의 이�
 ### 아직 확인하지 않은 것
 
 - Windows 버전과 빌드 번호
-- `claude` 설치와 로그인, agent를 포함한 실행(`hyllfuzz`, `smart`)
-- gcovr용 jq 빌드(`jq-gcovr`). 커버리지 측정(B4) 전에 필요
+
+## 2-1. 대상별 빌드 (2026-12-13 기준)
+
+대상마다 세 벌을 만듭니다: AFL용(`afl-clang-fast`), AutoTrace용(`-O0 -g`, `AutoTrace instrument`), gcov용(`-fprofile-arcs -ftest-coverage`, P1 측정). 순서와 플래그는 `benchmark/<대상>/Dockerfile`을 따르고, 실험에 쓰는 폴더는 건드리지 않고 복사본에서 빌드합니다. 빌드는 실험이 돌지 않을 때만 합니다(클럭과 디스크를 나눠 씀).
+
+| 대상 | AFL용 | AutoTrace용 | gcov용 | 입력 |
+|---|---|---|---|---|
+| jq (커밋 `a8f27cc`) | `/subjects/bins/afl/jq` | `/subjects/jq-ori` → `jq.autotrace` | `/subjects/jq-gcovr`, 실행 파일 `/subjects/bins/gcovr/jq` | `. @@` |
+| MuJS 1.3.5 | `/subjects/mujs/build_afl/debug/mujs` | `/subjects/mujs-ori` → `mujs.autotrace` | `/subjects/mujs-gcovr/build/debug/mujs`(`branch_covered` 0일 때 분모 6,090) | `@@` |
+| calc v2.16.0.0 + `benchmark/calc/calc.patch` | `/subjects/calc-afl/calc` | `/subjects/calc-ori` → `calc.autotrace`(50661/50661 patched) | `/subjects/calc-gcovr/calc` | 표준 입력(인자 없음) |
+
+대상별 경로는 `scripts/targets/<대상>.env`에 있습니다. 명령은 `STATUS.md`의 "실행 명령" 2-1, 2-2에 있습니다.
+
+정우의 P1 측정 도구(`eval/coverage.py`)는 bubblewrap 안에서만 실행합니다. `sudo apt install -y bubblewrap`(설치된 버전 0.6.1).
+
+### 빌드에서 부딪힌 것
+
+- **jq gcov 빌드의 링크 오류**: `/subjects/jq`를 복사해 오면 `vendor/oniguruma`의 이전 빌드 결과물(PIE가 아닌 오브젝트)이 남아 있어 링크에서 PIE 오류가 남. `git clean`은 하위 모듈 안까지 지우지 않음. `make -C vendor/oniguruma clean && make -j8`로 해결
+- **calc를 터미널에서 직접 실행하면 끝나지 않음**: `echo '1+1' | calc`가 계산 뒤 `; ` 프롬프트에서 입력을 기다림. 확인 명령에는 `timeout 5`를 붙임. AFL과 agent는 입력 파일을 표준 입력으로 주므로 문제없음(AFL 5분 시험 정상)
+- MuJS gcov 빌드는 문제없음. 시험 실행 뒤 `.gcda`를 지울 것(남으면 측정이 0에서 시작하지 않음)
+
+### calc 확인 결과 (2026-12-13)
+
+- 논문의 calc 버그로 보이는 GitHub 이슈의 크래시 입력(`mengrj/calc-crash-seeds`의 seed-1, 2, 4)이 AFL 빌드에서 모두 `exit=139`(SIGSEGV). 확인용으로만 쓰고 시작 시드로 넣지 않음
+- AFL만 5분(`results/calc/afl/t00`): `exit=0`, `execs_per_sec` 2,921, `paths_total` 1,176, `unique_hangs` 10, `unique_crashes` 0. `nm`으로 `__afl` 기호 10개 확인
 
 ## 3. 실험에서 통제할 것
 

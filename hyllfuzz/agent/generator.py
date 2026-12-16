@@ -1,18 +1,28 @@
 """
 Method 5 (project_docs/design_generator.md): ask the LLM for a small Python
 program that generates inputs, instead of one input. The agent runs it to get
-up to GEN_INPUTS varied inputs, runs up to GEN_CHECK_MAX of them on the
-AutoTrace build, and queues the first one that takes an uncovered branch of the
-roadblock (or the first input if none does, as the original queues its single
-answer). One call still yields one agent seed and one log line, so the log
-format does not change; the gain is a higher chance that a call solves its
-roadblock, which means fewer retries.
+up to GEN_INPUTS varied inputs and queues all of them as agent seeds; AFL keeps
+the ones that add coverage when it syncs them (GEN_QUEUE_ALL). One call still
+writes one log line, settled by the first import of any of its seeds, so the
+log format does not change. An offline check on 60 MuJS baseline prompts found
+a new edge in 90% of the calls, against 35% for the original single input
+(design_generator.md 7).
+
+With GEN_QUEUE_ALL=0, or with method 2 on, the first version is used: run up to
+GEN_CHECK_MAX inputs on the AutoTrace build and queue the first one that takes
+an uncovered branch of the roadblock (or the first input if none does).
 
 The program is code written by the LLM. It runs in a separate Python process
 (`python3 -I`), in a temporary directory, with a minimal environment, a time
 limit and, on Linux, CPU, memory and file-size limits. The network is not
 blocked: run experiments in a VM or container.
+
+Generated inputs over MAX_GEN_INPUT_BYTES are not queued (admit()): one large
+input can hold afl-fuzz in its deterministic stages for hours (incidents.md).
 """
+import datetime
+import hashlib
+import json
 import logging
 import os
 import re
@@ -24,6 +34,10 @@ from typing import Callable, Optional
 
 import globals
 import input_probe
+import llm_log
+
+# <agent out>/OVERSIZE_LOG: one JSON line per generated input dropped by admit()
+OVERSIZE_LOG = "oversize_dropped.jsonl"
 
 # replaces the two answer-format sentences of the original prompt
 INSTRUCTION = (
@@ -44,7 +58,7 @@ ORIGINAL_INSTRUCTION = (
 RUNNER = r'''
 import os, random, sys, traceback
 sys.setrecursionlimit(10000)
-program, out_dir, count, seed, max_bytes = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+program, out_dir, count, seed = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 namespace = {"__name__": "generator"}
 with open(program) as f:
     code = f.read()
@@ -60,7 +74,7 @@ for i in range(count):
         data = data.encode("utf-8", "replace")
     if isinstance(data, (bytearray, memoryview)):
         data = bytes(data)
-    if not isinstance(data, bytes) or len(data) > max_bytes:
+    if not isinstance(data, bytes):
         continue
     with open(os.path.join(out_dir, "%04d" % i), "wb") as f:
         f.write(data)
@@ -123,8 +137,7 @@ def run_program(code: str, count: Optional[int] = None, seed: int = 0) -> list:
         env = {"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0", "HOME": work}
         try:
             proc = subprocess.run(
-                [sys.executable, "-I", runner, program, out_dir, str(count), str(seed),
-                 str(globals.GEN_MAX_INPUT_BYTES)],
+                [sys.executable, "-I", runner, program, out_dir, str(count), str(seed)],
                 cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE, timeout=globals.GEN_TIMEOUT_SEC,
                 preexec_fn=_limits if os.name == "posix" else None)
@@ -138,13 +151,74 @@ def run_program(code: str, count: Optional[int] = None, seed: int = 0) -> list:
             return []
         inputs = []
         for name in sorted(os.listdir(out_dir)):
-            with open(os.path.join(out_dir, name), "rb") as f:
-                data = f.read()
+            path = os.path.join(out_dir, name)
+            size = os.path.getsize(path)
+            if size > globals.MAX_GEN_INPUT_BYTES:
+                data = Oversize.of_file(path, size)   # never loaded: admit() drops and logs it
+            else:
+                with open(path, "rb") as f:
+                    data = f.read()
             if data not in inputs:
                 inputs.append(data)
         return inputs
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+class Oversize:
+    """
+    A generated input over MAX_GEN_INPUT_BYTES, kept only as its size and a
+    hash, so that repeats of one input count once, as normal inputs do.
+    """
+
+    def __init__(self, size: int, digest: str = ""):
+        self.size = size
+        self.digest = digest
+
+    @classmethod
+    def of_file(cls, path: str, size: int) -> "Oversize":
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 16), b""):
+                h.update(chunk)
+        return cls(size, h.hexdigest())
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Oversize) and bool(self.digest) and self.digest == other.digest
+
+    def __hash__(self) -> int:
+        return hash(self.digest)
+
+    def __len__(self) -> int:
+        return self.size
+
+
+def admit(data, cond_key: Optional[str], call_id: Optional[int]) -> bool:
+    """
+    Whether a generated input may go to the agent queue: at most
+    MAX_GEN_INPUT_BYTES. A larger one is dropped whole, never cut, and logged
+    in <agent out>/oversize_dropped.jsonl. Method 5 only: the baseline's single
+    inputs never pass here.
+    """
+    size = len(data)
+    if size <= globals.MAX_GEN_INPUT_BYTES:
+        return True
+    name = "call_%06d.py" % call_id if call_id is not None else None
+    logging.warning(f"Dropped a {size}-byte generated input for {cond_key} "
+                    f"(limit {globals.MAX_GEN_INPUT_BYTES})")
+    if globals.agent_output_dir:
+        record = {
+            "ts": datetime.datetime.now().astimezone().isoformat(timespec="milliseconds"),
+            "roadblock": llm_log.roadblock_from_cond_key(cond_key),
+            "generator": name,
+            "size": size,
+        }
+        try:
+            with open(os.path.join(globals.agent_output_dir, OVERSIZE_LOG), "a") as f:
+                f.write(json.dumps(record) + "\n")
+        except OSError as e:
+            logging.error(f"Cannot record a dropped input: {e}")
+    return False
 
 
 def choose(inputs: list, takes_new_branch: Callable[[bytes], bool]) -> Optional[bytes]:
@@ -187,7 +261,23 @@ class Answerer:
         branches = taken.get(self.key) if taken else None
         return bool(branches and set(branches) - self._covered())
 
-    def answer(self, response: str) -> Optional[bytes]:
+    def answer_all(self, response: str) -> list:
+        """
+        Every distinct input the response's program generates, in order (queue
+        all). Nothing runs on the AutoTrace build: AFL keeps the inputs that
+        add coverage when it syncs them. Oversize inputs are in the list as
+        Oversize objects; the caller passes each input through admit().
+        """
+        self.program = extract_program(response)
+        if self.program is None:
+            logging.error("No generator program found in the response")
+            return []
+        inputs = run_program(self.program)
+        self.generated = len(inputs)
+        logging.info(f"Generator produced {len(inputs)} distinct inputs for {self.cond_key}")
+        return inputs
+
+    def answer(self, response: str, call_id: Optional[int] = None) -> Optional[bytes]:
         self.program = extract_program(response)
         if self.program is None:
             logging.error("No generator program found in the response")
@@ -195,6 +285,8 @@ class Answerer:
         inputs = run_program(self.program)
         self.generated = len(inputs)
         logging.info(f"Generator produced {len(inputs)} distinct inputs for {self.cond_key}")
+        # only an input that may be queued is checked and chosen
+        inputs = [d for d in inputs if admit(d, self.cond_key, call_id)]
         return choose(inputs, self.takes_new_branch)
 
     def save_program(self, call_id: int) -> None:

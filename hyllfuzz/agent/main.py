@@ -13,6 +13,18 @@ import llm_log
 import logging
 import os
 
+def may_solve(cur_time: float, last_start: float, last_end: float,
+              every_n_seconds: float, min_interval: float) -> bool:
+    """
+    Whether the plateau monitor may start a solver round now (before checking
+    that the fuzzer is stuck): `every_n_seconds` after the last round started,
+    as in the original, and `min_interval` after it ended (method 5's pace;
+    0 adds nothing).
+    """
+    return (cur_time - last_start > every_n_seconds
+            and cur_time - last_end >= min_interval)
+
+
 # Steps to run the fuzzer agent:
 # 1. parser the arguments
 # 2. start the agent
@@ -66,6 +78,7 @@ class Agent:
 
         # solving the coverage plateau
         self.last_solving_time = time.time()
+        self.last_solving_end = 0.0
 
     def if_fuzzer_stuck(self, cur_time) -> bool:
         # check whether the fuzzer gets stuck
@@ -92,12 +105,17 @@ class Agent:
             f.write(
                 "prompt_times, start_time, end_time, duration, target, seed_id, result, sliced_code_lines\n")
 
+        if globals.MIN_CALL_INTERVAL_SEC > 0:
+            logging.info(f"At least {globals.MIN_CALL_INTERVAL_SEC:g}s between solver rounds")
         while not self.stop_event.is_set():
             cur_time = time.time()
-            if cur_time - self.last_solving_time > every_n_seconds and self.if_fuzzer_stuck(cur_time):
+            if may_solve(cur_time, self.last_solving_time, self.last_solving_end,
+                         every_n_seconds, globals.MIN_CALL_INTERVAL_SEC) \
+                    and self.if_fuzzer_stuck(cur_time):
                 # start the solver
                 self.solve_coverage_plateau()
                 self.last_solving_time = cur_time
+                self.last_solving_end = time.time()
 
             if globals.total_prompting_times > globals.MAX_PROMPT_TRIES:
                 logging.info(

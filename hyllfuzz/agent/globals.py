@@ -43,6 +43,14 @@ CONTEXT_LEVELS: list = [
     {"window": 20, "context": True, "tokens": 3000},
 ]
 MAX_ROADBLOCK_ATTEMPTS: int = 5
+# Immediate verdict (incidents.md 5-2, 6 item 7), only with method 2 on: run the
+# LLM's input at once on the AutoTrace build (input_probe.Prober). If it takes a
+# branch of the roadblock not yet covered, the attempt succeeded; otherwise it is
+# a counted failure and the LLM is called again in the same round, on the same
+# seed, one context level up, until the attempt cap. The input still goes to the
+# agent queue and the log's `result` is still AFL's import. M2_IMMEDIATE_VERDICT=0
+# in the environment brings back the wait for AFL's verdict.
+M2_IMMEDIATE_VERDICT: bool = os.environ.get("M2_IMMEDIATE_VERDICT", "1") != "0"
 
 # Method 3 (project_docs/design_input_independent.md): before the first LLM call
 # for a roadblock, run PROBE_MUTANTS random byte mutants of the seed (each with
@@ -53,6 +61,37 @@ PROBE_MUTANTS: int = 8
 PROBE_MAX_BYTES: int = 8
 PROBE_MIN_REACHED: int = 2
 PROBE_EXEC_TIMEOUT_SEC: int = 10
+# Rule of the method 3 check (project_docs/incidents.md 5-7):
+#   "queue"   (default): run PROBE_QUEUE_SEEDS other seeds of AFL's queue (different
+#             contents) and defer only if every one runs the condition line as many
+#             times as the seed and with the same set of line signatures (the lines
+#             right after it, as in the fast check). No get-branch.
+#   "mutants" (the first rule, kept for comparison): random byte mutants of the seed
+#             must take the seed's branches. Wrong on roadblocks, which random
+#             mutations rarely flip by definition (5-7).
+# PROBE_RULE=mutants in the environment selects the first rule.
+PROBE_RULE: str = os.environ.get("PROBE_RULE", "queue")
+PROBE_QUEUE_SEEDS: int = 8
+PROBE_MAX_SEED_BYTES: int = 1 << 20     # larger queue entries are not used
+
+# Fast branch check (project_docs/incidents.md 5-4), used only where methods 1
+# and 3 run candidate inputs (input_probe.Prober): compare the lines that run
+# right after the condition line in the candidate's trace with the seed's, and
+# run `autobug get-branch` (about 90% of a probe's time) only on candidates
+# whose lines differ. A candidate counts as "same" only when its set of
+# signatures equals the seed's (incidents.md 5-5: a subset was wrong in 7 of 64
+# runs). FAST_CHECK_LINES: how many following lines of the same function make
+# up one signature. FAST_BRANCH_CHECK=0 in the environment turns it off (every
+# candidate then goes through get-branch, as before).
+FAST_BRANCH_CHECK: bool = os.environ.get("FAST_BRANCH_CHECK", "1") != "0"
+FAST_CHECK_LINES: int = 3
+# Trimmed trace (incidents.md 5-5, item 3), also only in input_probe.Prober:
+# before `get-branch`, keep only the trace lines of the condition's source file.
+# get-branch derives a condition's branches from the lines that run inside it,
+# which are all in its own file, so the result for that condition is the same
+# while get-branch reads far fewer lines and source files. TRIM_TRACE=0 in the
+# environment turns it off.
+TRIM_TRACE: bool = os.environ.get("TRIM_TRACE", "1") != "0"
 
 # Method 1 (project_docs/design_dictionary_stage.md): before the first LLM call
 # for a roadblock, try up to DICT_MAX_CANDIDATES inputs made from up to
@@ -68,13 +107,66 @@ lookahead: bool = "m4" in smart_methods
 LOOKAHEAD_LINES: list = [30, 60, 120]
 
 # Method 5 (project_docs/design_generator.md): ask for a generator program
-# instead of one input; run it for GEN_INPUTS inputs, check up to GEN_CHECK_MAX
-# of them on the AutoTrace build and queue one (a new-branch one if any).
+# instead of one input and run it for GEN_INPUTS inputs.
 generator_mode: bool = "m5" in smart_methods
 GEN_INPUTS: int = 32
-GEN_CHECK_MAX: int = 16
 GEN_TIMEOUT_SEC: int = 20
-GEN_MAX_INPUT_BYTES: int = 1 << 20
+# Largest generated input put in the agent queue; larger ones are dropped whole
+# (cutting a JavaScript or JSON input breaks its syntax) and logged in
+# <agent out>/oversize_dropped.jsonl. In mujs/smart/m5_02 a 65,645-byte input
+# kept afl-fuzz -M in its deterministic stages for the last 142 minutes of the
+# run (no new path, and AFL syncs agent seeds only between queue entries).
+# Normal runs (hyllfuzz/03, smart/m5_01) had agent inputs of at most 878 and 662
+# bytes; 2,048 is over twice that and over 30 times below the inputs that did
+# harm. Deterministic stages grow with input size, so 2,048 bytes should bound
+# one entry to about ten minutes (an estimate, not a measurement). Set from the
+# data before the fix, without looking at runs made with it (decisions.md).
+MAX_GEN_INPUT_BYTES: int = 2048
+# Queue every distinct generated input; AFL keeps the ones that add coverage
+# when it syncs them. GEN_QUEUE_ALL=0 restores the first version: check up to
+# GEN_CHECK_MAX inputs on the AutoTrace build and queue one. With method 2 on,
+# one input is always queued, since its verdict judges a single input.
+GEN_QUEUE_ALL: bool = os.environ.get("GEN_QUEUE_ALL", "1") != "0"
+GEN_CHECK_MAX: int = 16
+# Seconds between the end of one solver round and the start of the next while
+# the fuzzer is stuck. A method 5 call costs about twice as much as an original
+# one but adds far more coverage, so method 5 spends that on fewer calls
+# (design_generator.md 7). 0 keeps the original pace.
+MIN_CALL_INTERVAL_SEC: float = float(
+    os.environ.get("MIN_CALL_INTERVAL_SEC", "30" if generator_mode else "0"))
+
+# Agent seeds saved from one call form a group; AFL importing any of them
+# rewards the condition once (task.Cond_Tracker).
+_seed_group: dict = {}
+_rewarded_groups: set = set()
+_seed_group_lock = threading.Lock()
+
+
+def set_seed_group(seed_ids: list) -> None:
+    with _seed_group_lock:
+        for sid in seed_ids:
+            _seed_group[int(sid)] = int(seed_ids[0])
+
+
+def claim_group_reward(seed_id: int) -> bool:
+    """
+    Whether AFL importing agent seed `seed_id` should reward its condition:
+    always for a seed outside a group, once per group otherwise.
+    """
+    with _seed_group_lock:
+        group = _seed_group.get(int(seed_id))
+        if group is None:
+            return True
+        if group in _rewarded_groups:
+            return False
+        _rewarded_groups.add(group)
+        return True
+
+
+def reset_seed_groups() -> None:
+    with _seed_group_lock:
+        _seed_group.clear()
+        _rewarded_groups.clear()
 
 
 def incre_total_prompting_times() -> None:

@@ -1,0 +1,152 @@
+# 설치와 실행 (빈 Ubuntu 22.04에서 5분 시험 실행까지)
+
+- 상태: 초안 (2026-12-13, Claude Code). `benchmark/jq/Dockerfile`의 순서와 실험 노트북에서 실제로 한 과정(`experiment_machine.md` 2-1절)을 합쳐 썼습니다. **아직 깨끗한 환경에서 처음부터 따라 해 보지 않았습니다.** 본 실험이 끝난 뒤(12/15 오후) 새 WSL 배포판이나 Docker 컨테이너에서 이 문서대로 따라 하고 결과를 아래 "재현 확인"에 적습니다.
+- 대상: 처음 보는 사람. 저장소의 jq를 대상으로 `afl` 5분, 이어서 `smart`(방법 5) 5분을 돌리는 데까지 갑니다. 다른 대상(MuJS, calc)은 마지막 절에 있습니다.
+- 커밋: 실험에 쓴 커밋은 `f1f5e0a`, 제출 커밋은 `security_review.md`의 조치 뒤에 정합니다. 따라 할 때는 제출 커밋을 받습니다.
+
+## 0. 필요한 것
+
+| 항목 | 내용 |
+|---|---|
+| 운영체제 | Ubuntu 22.04 x86_64. Windows는 WSL2의 Ubuntu 22.04(우리 실험 노트북과 같음). macOS와 ARM은 안 됨(AutoTrace가 x86-64 Linux 전용) |
+| 권한 | `sudo`(패키지 설치와 `/subjects` 폴더 만들기) |
+| 디스크 | 약 10GB(jq 하나 기준) |
+| 인터넷 | 패키지, e9patch, jq 소스를 받고, `smart`·`hyllfuzz` 실행 중에는 LLM을 부름 |
+| LLM | Claude Code CLI(`claude`)에 로그인된 계정. `afl` 비교군만 돌릴 때는 필요 없음 |
+
+WSL2에서는 저장소를 반드시 Linux 파일 시스템(`~/` 아래)에 둡니다. `/mnt/c/` 아래에 두면 AFL이 매우 느려집니다.
+
+## 1. 패키지
+
+```bash
+sudo apt-get update && sudo apt-get install -y \
+  build-essential wget curl git autoconf automake libtool pkg-config cmake \
+  zlib1g-dev libssl-dev libreadline-dev python3 python3-pip ca-certificates \
+  liblzma-dev libicu-dev bison flex texinfo libedit-dev gcovr \
+  clang-12 llvm-12 llvm-12-dev xxd unzip bubblewrap
+sudo ln -sf /usr/bin/clang-12 /usr/bin/clang
+sudo ln -sf /usr/bin/clang++-12 /usr/bin/clang++
+echo 'export LLVM_CONFIG=/usr/bin/llvm-config-12' >> ~/.bashrc && export LLVM_CONFIG=/usr/bin/llvm-config-12
+```
+
+Python 패키지는 따로 필요 없습니다(표준 라이브러리만 씀). `bubblewrap`은 정우의 P1 측정 도구(`eval/coverage.py`)가 씁니다.
+
+## 2. 저장소
+
+```bash
+git clone https://github.com/toz-210/P_project.git ~/P_project
+cd ~/P_project && git checkout <제출 커밋>
+scripts/setup.sh          # 공용 git 훅 켜기(코드를 고칠 사람만)
+```
+
+저장소가 비공개면 소유자(`toz-210`)에게 접근 권한을 받습니다.
+
+## 3. 퍼저와 AutoBug 빌드
+
+```bash
+cd ~/P_project/hyllfuzz
+make                       # afl-fuzz, afl-showmap 등 (AFL 2.57b)
+make -C llvm_mode          # afl-clang-fast, afl-clang-fast++
+cd agent/AutoBug && ./build.sh   # e9patch를 받아 빌드하고 autobug를 만듦(몇 분)
+ls autobug AutoTrace       # 둘 다 있어야 함
+```
+
+## 4. 대상 jq 빌드 (두 벌, 필요하면 세 벌)
+
+AFL이 돌리는 빌드와, agent가 줄 단위 기록을 얻는 `-O0 -g` 빌드가 필요합니다. 경로는 `scripts/targets/jq.env`의 기본값과 같습니다.
+
+```bash
+sudo mkdir -p /subjects && sudo chown "$USER" /subjects && cd /subjects
+git clone https://github.com/jqlang/jq.git && cd jq && git checkout a8f27cc \
+  && git submodule update --init && cd .. && cp -r jq jq-ori
+
+# (1) AFL 빌드
+cd /subjects/jq && autoreconf -fi \
+  && CC=~/P_project/hyllfuzz/afl-clang-fast CXX=~/P_project/hyllfuzz/afl-clang-fast++ \
+     ./configure --disable-shared --disable-maintainer-mode \
+  && make -j"$(nproc)" && mkdir -p /subjects/bins/afl && cp jq /subjects/bins/afl/
+
+# (2) -O0 -g 빌드와 AutoTrace 계측(실행한 폴더에 jq.autotrace가 생김)
+cd /subjects/jq-ori && autoreconf -fi \
+  && CFLAGS="-O0 -g" CXXFLAGS="-O0 -g" ./configure --disable-shared --disable-maintainer-mode \
+  && make -j"$(nproc)"
+cd ~/P_project/hyllfuzz/agent/AutoBug && ./AutoTrace instrument /subjects/jq-ori/jq
+ls jq.autotrace
+```
+
+`AutoTrace instrument`가 끝에 계측한 비율을 출력합니다(우리 노트북은 100%). 경고 몇 개(`tactic B0 was used`, `_Exit`를 찾지 못함)는 원본과 같아 무시합니다.
+
+(3) P1(분기 커버리지)을 잴 때만 gcov 빌드를 합니다. `/subjects/jq`를 복사해 만들면 `vendor/oniguruma`의 이전 빌드 결과물 때문에 링크 오류(PIE)가 나므로 그 폴더를 먼저 비웁니다.
+
+```bash
+cp -r /subjects/jq /subjects/jq-gcovr && cd /subjects/jq-gcovr && autoreconf -fi \
+  && CC="gcc -fprofile-arcs -ftest-coverage" CXX="g++ -fprofile-arcs -ftest-coverage" \
+     ./configure --disable-shared --disable-maintainer-mode \
+  && make -C vendor/oniguruma clean && make -j"$(nproc)" \
+  && mkdir -p /subjects/bins/gcovr && cp jq /subjects/bins/gcovr/ \
+  && find . -name '*.gcda' -delete
+```
+
+## 5. LLM 연결 (`smart`, `hyllfuzz`를 돌릴 때)
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash     # ~/.local/bin/claude
+mkdir -p ~/scratch && cd ~/scratch && claude        # 처음 한 번 로그인하고 /exit
+cd ~/P_project && python3 hyllfuzz/agent/llm_client.py "Reply with the word ok"
+```
+
+마지막 명령이 응답과 토큰 수를 출력하면 됩니다. 우리 실험은 팀 실험 계정으로만 돌립니다(`AGENTS.md` "계정과 실험"). 모델과 시간 제한은 `hyllfuzz/agent/globals.py`에 있습니다.
+
+## 6. 테스트
+
+```bash
+cd ~/P_project
+python3 -m unittest discover hyllfuzz/agent/tests 2>&1 | tail -3   # OK (LLM은 가짜, 실제 호출 없음)
+python3 -m unittest discover scripts/tests 2>&1 | tail -3          # OK (가짜 afl-fuzz, 약 2분)
+```
+
+## 7. 5분 시험 실행
+
+```bash
+cd ~/P_project
+scripts/run_one.sh afl jq results/jq/afl/t00 300
+cat results/jq/afl/t00/run_meta.json
+grep -E "execs_per_sec|paths_total|unique_crashes" results/jq/afl/t00/master/fuzzer_stats
+```
+
+우리 노트북의 같은 실행(12/3, `afl`, jq, 300초)은 `execs_per_sec` 670.92, `paths_total` 263이었습니다. 장비가 다르면 값도 다르지만 자릿수가 비슷해야 합니다. 종료 코드는 0(정상), 2(인자나 파일 문제, 시작 전에 멈춤), 3(시간이 지나 강제 종료했거나 퍼저가 오류로 끝남)입니다.
+
+LLM까지 확인하려면(5분에는 정체가 거의 없어 호출이 0~몇 건일 수 있음):
+
+```bash
+SAVE_LLM_IO=1 scripts/run_one.sh smart jq results/jq/smart/t00 300 --methods m5
+cat results/jq/smart/t00/agent/llm_calls.jsonl     # 호출 기록(없으면 정체가 오지 않은 것)
+ls results/jq/smart/t00/agent/generators/          # 방법 5의 생성 프로그램
+```
+
+본 실험은 같은 명령에 실행 시간 14400(4시간)을 줍니다. 비교군 셋(`afl`, `hyllfuzz`, `smart --methods m5`)은 한 번에 하나씩 돌립니다.
+
+## 8. 다른 대상
+
+| 대상 | 빌드 방법 | 경로 | 입력 |
+|---|---|---|---|
+| MuJS 1.3.5 | `benchmark/mujs/Dockerfile` | `scripts/targets/mujs.env` | `@@` |
+| calc v2.16.0.0 | `benchmark/calc/Dockerfile`(패치 `benchmark/calc/calc.patch`) | `scripts/targets/calc.env` | 표준 입력 |
+
+빌드 명령과 부딪힌 문제는 `experiment_machine.md` 2-1절과 `STATUS.md`의 "실행 명령" 2-1, 2-2에 있습니다. calc를 터미널에서 직접 실행하면 계산 뒤에도 입력을 기다리므로 확인할 때는 `timeout 5`를 붙입니다.
+
+## 9. 문제 해결
+
+| 증상 | 확인할 것 |
+|---|---|
+| AFL이 `core_pattern`이나 CPU 주파수 때문에 시작하지 않음 | `run_one.sh`가 `AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1`, `AFL_SKIP_CPUFREQ=1`을 기본으로 켬. `run.py`를 직접 쓸 때는 직접 설정 |
+| `run_one.sh`가 종료 코드 2로 바로 끝남 | 출력의 `missing ...` 줄. 빌드 경로가 `scripts/targets/<대상>.env`와 같은지 |
+| `llm_calls.jsonl`에 `error`만 쌓임 | `claude` 로그인(`cd ~/scratch && claude`), 인터넷 연결 |
+| 실행이 매우 느림 | WSL2에서 저장소나 `/subjects`가 `/mnt/c/` 아래에 있는지 |
+| jq gcov 빌드에서 PIE 링크 오류 | `make -C vendor/oniguruma clean` 후 다시 `make` |
+
+## 재현 확인
+
+| 날짜 | 환경 | 커밋 | 결과 |
+|---|---|---|---|
+| (12/15 이후) | | | |
