@@ -134,7 +134,7 @@ comparison grouping. Do not present synthetic tests as measured performance.
 - Existing eval suite: 122 cases. Nine new focused synthetic tests: total 131.
 - Initial restricted execution: 131 evaluated, 122 passed, 9 isolation skips.
 - Re-executed with working outer permissions, retaining B4 bubblewrap isolation
-  and B4_TEST_GCOVR=/workspace/work/b4-tools/bin/gcovr: 131 passed, no skips.
+  and B4_TEST_GCOVR="$GCOVR_BIN": 131 passed, no skips.
 - Dashboard HTTP suite: 4 passed. Total distinct automated cases: 135.
 - Subsequent additive diagnostic/UI edits: focused upgrade suite 9 passed,
   dashboard HTTP suite 4 passed before the final dictionary display addition;

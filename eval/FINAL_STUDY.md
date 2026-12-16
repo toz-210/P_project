@@ -333,7 +333,9 @@ production instrumented build, linked outcome evidence or billing records
 were available. No experiments, paid calls, remote writes or PR changes
 were performed.
 
-## December 14 handoff · C1 and presentation scope
+## Historical December 14 handoff · C1 and presentation scope
+
+The instructions in this section describe the earlier delivery. Both jq runs were subsequently received. For the final 33-run evaluation, follow the December 15 comparison section above.
 
 The size-cap branch at 286cfd5 adds the zero-token timeout decision missing
 from the supplied decisions snapshot. The rate table and the JSONL contract

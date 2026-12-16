@@ -89,12 +89,12 @@ review-only integration probes passed; their helper classes also reran 47
 existing cases, which are not counted as new tests. Browser smoke is a separate
 script, not included in the unit-test count.
 
-Verified commands:
+Verified commands (set GCOVR_BIN to the absolute path of the local gcovr executable for the optional B4 integration run):
 
 ```bash
 python3 -m unittest discover -s eval/tests -q
 python3 -m unittest discover -s dashboard/tests -q
-B4_TEST_GCOVR=/workspace/work/b4-tools/bin/gcovr python3 -m unittest discover -s eval/tests -q
+B4_TEST_GCOVR="$GCOVR_BIN" python3 -m unittest discover -s eval/tests -q
 python3 dashboard/tests/browser_smoke.py --browser /usr/bin/chromium
 python3 -m py_compile eval/*.py eval/tests/*.py dashboard/server.py dashboard/tests/*.py
 bash -n eval/run_experiment.sh
