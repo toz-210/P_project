@@ -1,0 +1,5 @@
+﻿target,cohort,metric,status,n_smart,n_hyllfuzz,ratio,threshold,reason,incomplete_sample
+mujs,C2,C1_usd,met,5,5,0.3581840110963494,0.7,Descriptive mean-ratio criterion; not an equivalence or noninferiority test.,False
+mujs,C2,P1_branches,met,5,5,1.109507063976803,0.95,Descriptive mean-ratio criterion; not an equivalence or noninferiority test.,False
+jq,C3,C1_usd,met,3,5,0.5325877371106946,0.7,Descriptive mean-ratio criterion; not an equivalence or noninferiority test.,True
+jq,C3,P1_branches,met,3,5,1.0010643554947352,0.95,Descriptive mean-ratio criterion; not an equivalence or noninferiority test.,True

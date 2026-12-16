@@ -1,0 +1,7 @@
+﻿target,cohort,first,second,metric,n_first,n_second,u_first,p_two_sided,a12,method,favors,a12_direction,higher_is_better,permutations,significant_at_005,incomplete_sample
+mujs,C2,smart[m5] / claude-sonnet-5-5,hyllfuzz / claude-sonnet-5-5,C1_usd,5,5,0.0,0.007936507936507936,0.0,exact_label_permutation_absolute_U_distance,first,P(first > second) + 0.5 * P(tie),False,252,True,False
+mujs,C2,smart[m5] / claude-sonnet-5-5,hyllfuzz / claude-sonnet-5-5,P1_branches,5,5,23.0,0.031746031746031744,0.92,exact_label_permutation_absolute_U_distance,first,P(first > second) + 0.5 * P(tie),True,252,True,False
+mujs,C2,smart[m5] / claude-sonnet-5-5,hyllfuzz / claude-sonnet-5-5,total_tokens,5,5,0.0,0.007936507936507936,0.0,exact_label_permutation_absolute_U_distance,first,P(first > second) + 0.5 * P(tie),False,252,True,False
+jq,C3,smart[m5] / claude-sonnet-5-5,hyllfuzz / claude-sonnet-5-5,C1_usd,3,5,0.0,0.03571428571428571,0.0,exact_label_permutation_absolute_U_distance,first,P(first > second) + 0.5 * P(tie),False,56,True,True
+jq,C3,smart[m5] / claude-sonnet-5-5,hyllfuzz / claude-sonnet-5-5,P1_branches,3,5,13.0,0.10714285714285714,0.8666666666666667,exact_label_permutation_absolute_U_distance,first,P(first > second) + 0.5 * P(tie),True,56,False,True
+jq,C3,smart[m5] / claude-sonnet-5-5,hyllfuzz / claude-sonnet-5-5,total_tokens,3,5,0.0,0.03571428571428571,0.0,exact_label_permutation_absolute_U_distance,first,P(first > second) + 0.5 * P(tie),False,56,True,True

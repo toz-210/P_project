@@ -92,7 +92,7 @@ class SubmissionTest(unittest.TestCase):
             stats.apply_review([], review, final_study=True)
 
     def test_jq_partial_then_full_comparison(self):
-        review = stats.obj(fixtures.REPO / 'eval/final_reviewed_commits.json')
+        review = stats.obj(fixtures.REPO / 'eval/final_commits.json')
         paths = []
         for arm in ('hyllfuzz', 'smart'):
             for rep in range(1, 6):
