@@ -1,16 +1,17 @@
 # 설치와 실행 (빈 Ubuntu 22.04에서 5분 시험 실행까지)
 
-- 상태: 초안 (2026-12-13, Claude Code). `benchmark/jq/Dockerfile`의 순서와 실험 노트북에서 실제로 한 과정(`experiment_machine.md` 2-1절)을 합쳐 썼습니다. **아직 깨끗한 환경에서 처음부터 따라 해 보지 않았습니다.** 본 실험이 끝난 뒤(12/15 오후) 새 WSL 배포판이나 Docker 컨테이너에서 이 문서대로 따라 하고 결과를 아래 "재현 확인"에 적습니다.
-- 대상: 처음 보는 사람. 저장소의 jq를 대상으로 `afl` 5분, 이어서 `smart`(방법 5) 5분을 돌리는 데까지 갑니다. 다른 대상(MuJS, calc)은 마지막 절에 있습니다.
-- 커밋: 실험에 쓴 커밋은 `f1f5e0a`(조치 전), 제출 커밋은 `security_review.md`의 조치(브랜치 `fix/generator-sandbox`)를 노트북에서 확인한 뒤 정합니다. 따라 할 때는 제출 커밋을 받습니다. `f1f5e0a`는 생성 프로그램을 격리하지 않으므로 재현 목적으로만 씁니다.
+- 제출 기준은 `main`의 [PR #42 병합본](https://github.com/toz-210/P_project/commit/31bc2de68fb3a5067efc1fca77e7dea9c21ed553)(`31bc2de`)입니다. [본 실험 33건](../eval/reports/submission/tables/final_run_manifest.csv)은 격리 도입 전의 여러 커밋에서 수행했습니다.
+- 대표 대상은 jq입니다. [재현 확인](#재현-확인)은 패키지가 설치된 WSL2 환경의 과거 기록입니다. 새 OS의 apt 단계와 제출본 전체 설치는 미검증입니다. 게시 자료 검산과 대시보드 시연은 [부록 A](../docs/APPENDIX_A.md)를 따릅니다.
 
-## 자동 설치 (한 줄)
+## 자동 설치
 
-저장소를 clone한 뒤 아래 한 줄이면 1~7절(패키지 설치, AFL·AutoBug 빌드, jq 대상 빌드, 테스트, 5분 스모크 실행)을 자동으로 합니다. Ubuntu 22.04 / WSL2 x86-64 전용입니다.
+Linux x86-64(검증 환경은 WSL2 Ubuntu 22.04)에서 2절대로 한 번만 내려받고 저장소 루트에서 옵션을 확인합니다. 기본 명령은 `scripts/install.sh`입니다. 패키지, AFL·AutoBug와 jq 빌드, 단위 테스트, 300초 AFL 스모크까지 진행합니다. MuJS·calc는 8절의 수동 설치가 필요합니다.
+
+> 전용 환경에서만 실행하세요. 기본 apt 단계는 전역 clang·clang++ 링크를 바꾸며, 스모크는 `results/jq/afl/install_smoke`를 삭제하고 다시 만듭니다. 패키지가 이미 있으면 `--skip-apt`, 스모크 생략은 `--no-smoke`를 사용합니다.
 
 ```bash
-scripts/install.sh                 # 전체 (jq, 약 10분 + 빌드 시간)
-scripts/install.sh --help          # 옵션: --target mujs|calc, --gcovr, --no-smoke, --skip-apt ...
+scripts/install.sh --help
+scripts/install.sh
 ```
 
 LLM(`smart`, `hyllfuzz`)까지 쓰려면 5절의 `claude` 로그인을 따로 합니다. 아래는 스크립트가 하는 일을 단계별로 설명한 수동 안내이며, 문제가 생기면 참고합니다.
@@ -40,9 +41,9 @@ sudo ln -sf /usr/bin/clang++-12 /usr/bin/clang++
 echo 'export LLVM_CONFIG=/usr/bin/llvm-config-12' >> ~/.bashrc && export LLVM_CONFIG=/usr/bin/llvm-config-12
 ```
 
-Python 패키지는 따로 필요 없습니다(표준 라이브러리만 씀).
+퍼저 자체는 Python 표준 라이브러리만 씁니다. 게시 그림 검산에는 별도로 Pillow가 필요합니다.
 
-**`bubblewrap`은 필수입니다.** `smart`의 방법 5는 LLM이 쓴 생성 프로그램을 bubblewrap 안에서만 실행합니다(`security_review.md`). 없거나 동작하지 않으면 프로그램을 실행하지 않고 그 호출이 모두 `error`가 되어, `smart`가 사실상 LLM 입력 없이 돕니다. 정우의 P1 측정 도구(`eval/coverage.py`)도 씁니다. 설치 뒤 동작을 확인합니다.
+**M5는 동작하는 `bubblewrap`이 필수입니다.** 기본 apt 단계에 포함됩니다. `smart`의 방법 5는 LLM이 쓴 생성 프로그램을 bubblewrap 안에서만 실행합니다(`security_review.md`). 기본 설정(`GEN_SANDBOX=bwrap`)에서 격리 실패 시 프로그램을 실행하지 않고 해당 호출을 `error`로 기록합니다. P1 측정 도구(`eval/coverage.py`)도 씁니다. 설치 뒤 동작을 확인합니다.
 
 ```bash
 bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all --die-with-parent true && echo bwrap-ok
@@ -53,12 +54,13 @@ bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all --die-with-parent true
 ## 2. 저장소
 
 ```bash
-git clone https://github.com/toz-210/P_project.git ~/P_project
-cd ~/P_project && git checkout <제출 커밋>
-scripts/setup.sh          # 공용 git 훅 켜기(코드를 고칠 사람만)
+cd ~
+git clone --branch main --single-branch https://github.com/toz-210/P_project.git
+cd P_project
+git rev-parse HEAD
 ```
 
-저장소가 비공개면 소유자(`toz-210`)에게 접근 권한을 받습니다.
+수동 예시의 저장소 위치는 `~/P_project`입니다. 이미 내려받았으면 이 절을 건너뛰고 경로를 맞춥니다. 코드를 수정하는 사람만 `scripts/setup.sh`로 공용 Git 훅을 켭니다. 저장소가 비공개면 소유자(`toz-210`)에게 접근 권한을 받습니다.
 
 ## 3. 퍼저와 AutoBug 빌드
 
@@ -143,7 +145,7 @@ cat results/jq/smart/t00/agent/llm_calls.jsonl     # 호출 기록(없으면 정
 ls results/jq/smart/t00/agent/generators/          # 방법 5의 생성 프로그램
 ```
 
-본 실험은 같은 명령에 실행 시간 14400(4시간)을 줍니다. 비교군 셋(`afl`, `hyllfuzz`, `smart --methods m5`)은 한 번에 하나씩 돌립니다.
+본 실험의 예정 시간은 회차당 14,400초(4시간)였습니다. 위 300초 실습은 공식 실험과 구분합니다. 비교군 셋(`afl`, `hyllfuzz`, `smart --methods m5`)은 한 번에 하나씩 돌립니다.
 
 ## 8. 다른 대상
 
@@ -167,7 +169,9 @@ ls results/jq/smart/t00/agent/generators/          # 방법 5의 생성 프로�
 
 ## 재현 확인
 
+아래 두 기록은 M5 격리 반영 전의 설치 검증입니다. 이후 [Linux 에이전트 194건 및 생성 프로그램 566개 검증](security_review.md#조치-확인)은 격리 동작과 출력 비교를 다룹니다.
+
 | 날짜 | 환경 | 커밋 | 결과 |
 |---|---|---|---|
-| 2026-12-16 | WSL2 Ubuntu 22.04 (실험 노트북), 수동 1~7절(`afl`만) | `954cf7b` | 새 폴더에 clone → AFL·llvm_mode·AutoBug(e9patch) 빌드 → 단위 테스트 OK → jq 새 빌드(`/subjects/jq_repro`) → `afl` 5분: `execs_per_sec` 672.48, `paths_total` 262 (문서 기준 670.92/263과 일치). apt는 이미 설치돼 있어 그 단계만 미검증 |
+| 2026-12-16 | WSL2 Ubuntu 22.04 (실험 노트북), 수동 1~7절(`afl`만) | `954cf7b` | 새 폴더에 clone → AFL·llvm_mode·AutoBug(e9patch) 빌드 → 단위 테스트 OK → jq 새 빌드(`/subjects/jq_repro`) → `afl` 5분: `execs_per_sec` 672.48, `paths_total` 262 (기존 참고값 670.92/263과 유사). apt는 이미 설치돼 있어 그 단계만 미검증 |
 | 2026-12-16 | WSL2 Ubuntu 22.04 (실험 노트북), `scripts/install.sh --skip-apt --subjects-dir /tmp/subjects_verify --smoke-seconds 120` | `8fdf4bd` (`integration/submission`) | 맨바닥 clone → AFL·AutoBug 빌드 → jq 대상 새 빌드 → 단위 테스트(agent 179, scripts 13) 모두 OK → `afl` 120초 스모크 `execs_per_sec` 739.86, `paths_total` 235, `unique_crashes` 0, 종료 코드 0. apt는 패키지가 이미 있어 `--skip-apt`로 생략(그 외 전 과정 자동 검증) |

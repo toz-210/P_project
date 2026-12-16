@@ -10,10 +10,10 @@ Smart Fuzzer는 HyLLfuzz를 바탕으로 LLM 호출의 API 환산 비용과 최�
 
 ## 한 번 내려받기
 
-Git, Python 3.10 이상과 최신 브라우저를 준비한다. 아래 명령은 새 폴더에서 한 번만 실행한다. 이후 명령의 기준은 저장소 루트다. 제출 시 전달한 40자리 SHA와 출력이 같은지 확인한다. 실험에 사용된 과거 커밋은 [실행별 명세](eval/reports/submission/tables/final_run_manifest.csv)에 있다.
+Git, Python 3.10 이상과 최신 브라우저를 준비한다. 아래 명령은 새 폴더에서 한 번만 실행한다. 이후 명령의 기준은 저장소 루트다. 최종 제출 브랜치는 `main`이다. [PR #42](https://github.com/toz-210/P_project/pull/42) 병합 시점의 코드 기준은 `31bc2de68fb3a5067efc1fca77e7dea9c21ed553`이다. 아래 출력으로 내려받은 버전을 확인한다. 실험에 사용된 과거 커밋은 [실행별 명세](eval/reports/submission/tables/final_run_manifest.csv)에 있다.
 
 ```bash
-git clone --branch integration/submission --single-branch https://github.com/toz-210/P_project.git
+git clone --branch main --single-branch https://github.com/toz-210/P_project.git
 cd P_project
 git rev-parse HEAD
 ```
@@ -83,6 +83,16 @@ python3 dashboard/server.py --results-root "$ROOT" --host 127.0.0.1 --port 3000 
 - **자동 빌드는 jq만 지원한다.** `--target mujs`와 `--target calc`는 안내를 출력하고 스모크를 생략한다. 도움말의 MuJS 빌드 예시와 달리 이 두 대상은 [수동 설치 안내 8절](project_docs/install.md#8-다른-대상)을 따른다. `subject ready`만으로 설치를 판정하지 않는다.
 - 알 수 없는 옵션은 종료 코드 2, 스크립트의 명시적 환경 검사 실패는 1이다. 하위 명령 실패 시 해당 종료 코드가 전달될 수 있다. 마지막 성공 메시지와 함께 테스트 결과, 스모크를 수행했다면 종료 코드와 run_meta.json, master/fuzzer_stats를 확인한다.
 
+### M5 격리 확인
+
+M5에는 Linux에서 동작하는 **bubblewrap**이 필수다. 기본 설치의 apt 단계에 포함된다. 실습 전에 실행 계정으로 확인한다.
+
+```bash
+bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all --die-with-parent true && echo bwrap-ok
+```
+
+`bwrap-ok`가 없으면 M5 실행을 중단한다. 기본 설정(`GEN_SANDBOX=bwrap`)에서 격리가 불가능하면 생성 프로그램을 실행하지 않고 해당 호출을 `error`로 기록한다. 실행 시 출력 폴더의 `run_one.log`에서 `Generator programs run with sandbox: bwrap`을 확인한다.
+
 ### jq 실습
 
 AFL은 Claude 계정이 필요 없다. HyLLfuzz와 Smart Fuzzer는 [설치 문서](project_docs/install.md) 5절에서 승인된 팀 계정으로 Claude Code CLI에 로그인해야 한다. 두 그룹은 실제 호출과 비용이 발생할 수 있다. 아래는 기존 단일 실행 예시다. 전용 실습 환경에서 한 번에 한 그룹만 선택하고 회차별로 비어 있는 출력 경로를 쓴다.
@@ -95,7 +105,7 @@ SAVE_LLM_IO=1 scripts/run_one.sh smart jq results/jq/smart/t00 300 --methods m5
 
 이 예시는 300초 실습용이다. 공식 결과는 14,400초 종료 사본으로 검산한다. `t00`과 설치 스모크는 공식 통계에서 제외한다.
 
-**검증 범위** · [A의 WSL2 기록](project_docs/install.md#재현-확인)에 따르면 `8fdf4bd`에서 패키지 설치를 생략한 자동 빌드와 모의 테스트 179+13건, jq AFL 120초 스모크가 성공했다. 새 제출본에서는 설치 스크립트 구문과 기존 기록을 확인했다. 빈 OS의 apt 단계, 전체 빌드, 실계정 인증과 실제 퍼저 실행을 새로 검증하지 않았다.
+**검증 범위** · [WSL2 설치 기록](project_docs/install.md#재현-확인)의 `8fdf4bd`는 apt를 생략한 빌드와 jq AFL 120초 스모크를 확인했다. [통합 검사 395건](docs/RELEASE.md)은 격리 반영 전 기록이다. [Linux 검증](project_docs/security_review.md#조치-확인)에서는 에이전트 194건이 건너뜀 없이 통과했고, 별도 비교에서 MuJS·calc 생성 프로그램 566개의 격리 전후 출력이 모두 일치했다. 제출 코드로 본 실험을 다시 수행하지 않았다.
 
 ## 문제가 생긴 경우
 

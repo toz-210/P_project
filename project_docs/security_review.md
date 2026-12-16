@@ -1,6 +1,6 @@
 # 자체 취약점 점검
 
-- 상태: 점검 완료(12/13), 조치 A1~A3 구현(12/13, 브랜치 `fix/generator-sandbox`, 노트북 반영 전). A4는 문서 한 줄. 조치가 생성 입력을 바꾸지 않는지는 본 실험이 끝난 뒤 노트북에서 확인합니다(아래 "조치 확인").
+- 상태: 12/13 자체 점검 후 조치 A1~A3을 구현했습니다. [PR #42](https://github.com/toz-210/P_project/pull/42)로 `main`에 반영했고, Linux 검증과 생성 입력 비교 결과는 [조치 확인](#조치-확인)에 정리했습니다. A4는 공개용 사본 처리 지침입니다.
 - 범위: 우리가 바꾸거나 새로 만든 부분(agent의 LLM 호출·답 처리·방법 5 생성 프로그램 실행·기록, `scripts/run_one.sh`). 원본 AFL과 AutoBug는 범위 밖입니다.
 - 관련 문서: `design_generator.md` 3절(방법 5의 안전), `design_llm_client.md`(LLM 호출), `log_format.md`(기록), `experiment_machine.md`(실험 장비), `install.md`(설치)
 
@@ -8,11 +8,11 @@
 
 | 구분 | 커밋 | 설명 |
 |---|---|---|
-| 실험에 쓴 커밋 | `f1f5e0a` | 12/13 09:42부터의 본 실험(MuJS `smart` 5회, jq `smart` 5회, calc 3회) 전부. **조치 전 코드**입니다. 실험이 끝날 때까지(12/15 오후) 노트북에서는 `git pull`을 하지 않습니다 |
-| 조치 브랜치 | `fix/generator-sandbox` | 조치 A1~A3과 비교 도구. 맥에서만 테스트했고 노트북에는 실험이 끝난 뒤 반영합니다 |
-| 제출 커밋 | 미정 | 조치 브랜치를 노트북에서 확인한 뒤 정합니다. 제출 문서에는 "실험 결과는 `f1f5e0a`(조치 전)로 얻었고, 조치는 생성 입력을 바꾸지 않음을 저장된 프로그램 전부로 확인했다"고 적습니다 |
+| 본 실험 M5 | `f1f5e0a` / `750b861` | MuJS 01은 전자, MuJS 02~05·jq 5회·calc 1회는 후자입니다. 모두 격리 도입 전입니다. |
+| 조치 이력 | `15d8b6e` / `9ee0e63` | `fix/generator-sandbox`에서 개발한 조치 A1~A3과 비교 도구, 이후 생성 입력 동일성 기록입니다. |
+| 제출 코드 | `main` · `31bc2de` | PR #42 병합본입니다. M5에는 [bubblewrap 동작 확인](install.md#1-패키지)이 필요합니다. |
 
-기준선(`hyllfuzz`)과 `afl` 단독 실행은 그 전 커밋으로 돌았습니다. 각 실행에 쓴 커밋은 그 실행의 `run_meta.json`의 `commit`에 남습니다. 기준선과 `afl`은 생성 프로그램을 실행하지 않으므로 조치와 무관합니다.
+AFL·HyLLfuzz는 생성 프로그램을 실행하지 않습니다. 33건의 실제 SHA는 [실행 명세](../eval/reports/submission/tables/final_run_manifest.csv)를 따릅니다.
 
 ## 위협 모델
 
@@ -20,9 +20,9 @@
 - **믿는 것**: 실험을 돌리는 사람과 그가 넣는 명령 인자, 실험 노트북의 사용자 계정.
 - **지킬 것**: 실험 계정의 로그인 정보(노트북 `~/.claude/.credentials.json`, 권한 600, 실행 사용자 소유. 12/13 확인), 실험 결과 폴더, 퍼저가 멈추지 않는 것.
 
-## 본 실험 기간의 잔여 위험 (조치 전 커밋 `f1f5e0a`)
+## 본 실험 기간의 잔여 위험 (격리 도입 전)
 
-본 실험(12/13 09:42 ~ 12/15 오후)은 조치 전 커밋 `f1f5e0a`로 진행했습니다. 이 기간에 `smart` 실행 11회(MuJS 5, jq 5, calc 1)의 생성 프로그램은 다음 상태로 돌았습니다.
+12/13~12/15의 `smart` 실행 11회(MuJS 5, jq 5, calc 1)에서 생성 프로그램은 다음 조건으로 실행됐습니다.
 
 - 네트워크를 막지 않았습니다(프롬프트로 "네트워크를 쓰지 말라"고만 요청).
 - agent와 같은 사용자로 돌아, 홈 폴더의 로그인 정보 파일과 결과 폴더를 읽고 쓸 수 있었습니다. 기본 경로(`HOME`)만 임시 폴더로 바꿨을 뿐입니다.
@@ -35,13 +35,13 @@
 - 프롬프트에 들어가는 것은 공개 소스(jq, MuJS, calc의 공개 저장소)와 저장소의 공개 시드뿐이고, 우리가 고른 고정 버전입니다. 실행 중에 외부에서 새 글이 들어오는 경로가 없습니다.
 - LLM 호출 자체는 도구를 모두 끈 상태라(점검 3번), 영향이 생기려면 LLM이 직접 악성 코드를 생성 프로그램에 써야 합니다.
 - 12/13 MuJS `smart` 1회차 1시간 확인에서 생성 프로그램 실행 9건 모두 오류·시간 초과 0, 남은 임시 폴더(`/tmp/gen_*`) 0, 남은 프로세스 0, 실행 뒤 새로 생긴 파일은 agent의 원래 임시 파일과 `claude` 파일뿐이었습니다.
-- 조치를 위해 실험을 멈추고 다시 시작하면 제출 전에 실험이 끝나지 않습니다. 또 `smart` 10회가 같은 코드로 돌아야 비교가 성립합니다.
+- 당시에는 제출 일정과 반복 실험의 조건을 유지하기 위해 격리 조치를 실험 종료 후에 적용하기로 했습니다.
 
-**실험 뒤에 확인할 것**(결과는 "조치 확인" 표에): 저장된 생성 프로그램 전부(`results/*/smart/m5_*/agent/generators/call_*.py`)에서 `socket`, `urllib`, `http`, `subprocess`, `os.system`, `.claude`, `credentials`, `open(`의 쓰임을 찾아, 프로그램이 파일이나 네트워크에 접근하려 했는지 봅니다(`grep -lE` 한 줄). 하나라도 있으면 내용을 확인하고 이 절에 적습니다.
+당시 계획한 파일·네트워크 접근 시도 전수 검토의 결과는 이 기록에서 확인할 수 없습니다. 아래의 출력 동일성 검증과 구분합니다.
 
 ## 점검 결과
 
-"조치 후"는 조치 브랜치 기준입니다.
+"조치 후"는 `main`에 반영된 격리 기본 설정을 기준으로 합니다.
 
 | # | 항목 | 근거 코드 | 테스트 | 실측 근거 | 점검 판정 | 조치 후 |
 |---|---|---|---|---|---|---|
@@ -59,7 +59,7 @@
 
 ## 조치 전후에 달라진 동작
 
-| 상황 | 조치 전(`f1f5e0a`) | 조치 후(`fix/generator-sandbox`) |
+| 상황 | 조치 전(본 실험) | 조치 후(`main`) |
 |---|---|---|
 | 생성 프로그램이 네트워크에 연결 | 연결됨 | 실패(`OSError`). 네트워크 namespace에 인터페이스가 없음 |
 | 홈 폴더의 파일(로그인 정보 등)을 읽음 | 읽힘 | 보이지 않음(빈 tmpfs) |
@@ -70,7 +70,7 @@
 | 프로세스를 많이 띄움 | 제한 없음 | 사용자 프로세스 수 + 64에서 실패 |
 | bubblewrap이 없거나 동작하지 않음(맥 포함) | 해당 없음 | 실행하지 않고 그 호출을 `error`로 기록. agent 시작 때 로그에 한 줄 |
 | agent 시작 로그 | 없음 | `Generator programs run with sandbox: bwrap` 또는 `Method 5 generator programs will not run: ...` |
-| 생성되는 입력(같은 프로그램, 같은 seed) | 기준 | 같아야 함. 아래 "조치 확인"으로 확인 |
+| 생성되는 입력(같은 프로그램, 같은 seed) | 기준 | 저장 프로그램 566개에서 일치(아래 범위 참조) |
 | `run_one.sh`의 대상 이름 `../x`, `Jq`, 빈 이름 | 앞의 둘은 해당 경로의 `.env`를 읽음 | 종료 코드 2로 시작 전에 거부 |
 | 설정 | 없음 | `GEN_SANDBOX`(`bwrap` 기본, `none`은 조치 전 방식이며 비교에만 씀), `GEN_MAX_PROCS`(64) |
 
@@ -80,27 +80,10 @@
 
 **맥 확인(12/13)**: 맥에는 bubblewrap이 없어, 명령 뒤의 프로그램을 그대로 실행하는 가짜 `bwrap`으로 비교와 보고만 시험했습니다(격리 자체는 시험하지 못함). `test_sandbox_equivalence.py` 5개 통과: 반복 가능한 프로그램은 `same`이고 큐와도 일치, `os.urandom` 프로그램은 `not_repeatable`, 큐와 다른 기록은 `queue_mismatch`, 격리 안에서 다르게 동작하는 프로그램은 `differs`(종료 코드 1), bubblewrap이 없으면 종료 코드 2. 실제 bubblewrap에서 도는 테스트 4개(`BwrapTest`)는 맥에서 건너뛰었습니다.
 
-**노트북 확인(실험이 끝난 뒤, 12/15 오후)**:
-
-```bash
-cd ~/P_project && git fetch && git switch fix/generator-sandbox
-python3 -m unittest discover hyllfuzz/agent/tests 2>&1 | tail -3     # skipped 없이 OK여야 함(BwrapTest 포함)
-python3 -m unittest discover scripts/tests 2>&1 | tail -3
-python3 hyllfuzz/agent/tools/sandbox_equivalence.py --queue --tsv ~/sandbox_eq.tsv \
-  results/mujs/smart/m5_* results/jq/smart/m5_* results/calc/smart/01
-grep -lE "socket|urllib|http\.client|subprocess|os\.system|\.claude|credentials|open\(" \
-  results/*/smart/m5_*/agent/generators/call_*.py results/calc/smart/01/agent/generators/call_*.py
-```
-
-| 날짜 | 프로그램 수 | `same` | `not_repeatable` | `differs` | `queue_mismatch` | 파일·네트워크 접근 시도 | 판단 |
-|---|---|---|---|---|---|---|---|
-| (12/15 이후) | | | | | | | |
+**Linux 동적 검증** · [12월 16일 결정 기록](decisions.md)과 [PR #42](https://github.com/toz-210/P_project/pull/42)(제출 전 HEAD `51ad7d7`)에 따르면 실제 bubblewrap 격리 테스트를 포함한 에이전트 194건이 통과했습니다(건너뜀 0건). LLM 호출 없이 생성기 실행과 입력 생성, 네트워크 차단, `admit()`의 2,048바이트 초과 입력 거부와 로그 기록을 확인했고 고아 프로세스는 0개였습니다. [이전 통합 검사](../docs/RELEASE.md)의 395건과는 검증 시점과 범위가 다릅니다.
 
 ## 2026-12-16 생성 프로그램 격리 동일성 검증 결과 (노트북 실측)
 
-도구: hyllfuzz/agent/tools/sandbox_equivalence.py --queue (브랜치 fix/generator-sandbox)
-대상: MuJS smart 5회 + calc smart 1회의 생성 프로그램 566개.
-결과: before_sha == after_sha 전부, first_diff=None 전부 -> 격리(bubblewrap) on/off 생성
-입력 바이트 완전 일치 566/566. "queue_mismatch 18"은 격리 차이가 아니라 실제 실행 때
-중복 제거/크기 제한으로 큐에 덜 들어간 것으로, before==after는 동일.
-결론: 보안 격리 적용 전후 생성 입력 동일성 확인됨(566/566). 원자료 ~/measure/sandbox_equivalence.tsv.
+[`9ee0e63`](https://github.com/toz-210/P_project/commit/9ee0e63)의 노트북 기록은 `fix/generator-sandbox`에서 `sandbox_equivalence.py --queue`로 비교한 결과입니다. MuJS Smart 5회와 calc Smart 1회에 저장된 프로그램 **566/566개**에서 `before_sha == after_sha`, `first_diff=None`으로 생성 입력 바이트가 일치했습니다. jq는 포함되지 않았습니다.
+
+`queue_mismatch` 18건은 실험 당시 중복 제거·크기 제한을 거친 큐와의 차이로 기록됐습니다. 이 18건도 격리 전후 출력은 같았습니다. 이 비교는 본 실험 재실행이나 비용·커버리지 재측정이 아닙니다. 원자료는 실험 노트북의 `~/measure/sandbox_equivalence.tsv`에 보관한 것으로 기록돼 있습니다.
