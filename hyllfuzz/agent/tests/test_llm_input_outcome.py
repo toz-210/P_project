@@ -129,6 +129,17 @@ class MeasureTest(unittest.TestCase):
         self.assertIn("not counted: 3", text)
         self.assertIn("1 same, 1 differ", text)
 
+    def test_llm_io_plural_seed_ids(self):
+        # Method 5 records several inputs per call under "agent_seed_ids"; all of
+        # them must be measured, not only the first.
+        io_dir = os.path.join(self.out, "agent", "llm_io")
+        os.makedirs(io_dir)
+        with open(os.path.join(io_dir, "call_000001_meta.json"), "w") as f:
+            json.dump({"agent_seed_ids": [0, 1, 2, 3, 4]}, f)
+        res, text = self.run_tool()
+        self.assertEqual(len(res["rows"]), 5)
+        self.assertNotIn("not counted", text)
+
     def test_no_exact_success(self):
         os.remove(os.path.join(self.agent_q, "id:000000,%s,1" % self.cond))
         res, text = self.run_tool()

@@ -21,8 +21,9 @@ tokens per exact success.
 
 Which queue inputs came from the LLM: method 1 (dictionary stage) saves inputs
 under the same names. If the run saved its LLM I/O (SAVE_LLM_IO=1, files
-<out>/agent/llm_io/call_*_meta.json with `agent_seed_id`), only those inputs
-are counted and the rest are reported apart. Without it every queue input is
+<out>/agent/llm_io/call_*_meta.json with `agent_seed_id` or, for method 5's
+many-inputs-per-call, `agent_seed_ids`), only those inputs are counted and the
+rest are reported apart. Without it every queue input is
 counted, with a warning when the log has `dict` lines.
 
 Nothing in the run folder is written and no LLM is called. The fuzzer's code
@@ -138,7 +139,19 @@ def read_llm_seed_ids(io_dir: str):
                 meta = json.load(f)
         except (OSError, ValueError):
             continue
-        if meta.get("agent_seed_id") is not None:
+        # Method 5 generates several inputs per call, recorded as the list
+        # "agent_seed_ids"; a single-input call records "agent_seed_id". Map
+        # every generated seed id to its call meta, or only the first input of
+        # each method-5 call would be measured (the rest were dropped by the
+        # "in llm_ids" filter in measure()).
+        seed_ids = meta.get("agent_seed_ids")
+        if seed_ids:
+            for sid in seed_ids:
+                try:
+                    ids[int(sid)] = meta
+                except (TypeError, ValueError):
+                    continue
+        elif meta.get("agent_seed_id") is not None:
             ids[int(meta["agent_seed_id"])] = meta
     return ids
 
