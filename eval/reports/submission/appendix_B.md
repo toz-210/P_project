@@ -14,7 +14,9 @@
 | 측정 | to_jeongwoo_p1 31건, to_jeongwoo_1215 추가 2건 | 종료 시점만 측정 |
 | 보조 | m5_offline_eval, to_jeongwoo_1215의 분류표 | 60쌍 및 calc 재현 기록. 데모는 따로 표시 |
 
-[12월 13~15일 결정](https://github.com/toz-210/P_project/blob/954cf7b5db33f7ad5da7ad4f286c5d9d271f3586/project_docs/decisions.md)과 [커밋 승인 파일](../../final_commits.json)을 함께 확인했다. AFL은 4a91fb7·2ad51b2, HyLLfuzz는 MuJS 3e539c4와 jq 9c8e3e8, Smart Fuzzer는 f1f5e0a와 750b861이다. 서로 다른 커밋에서 공통 비교 경로가 유지됐다는 담당자 검토를 근거로 지정한 대상·비교군·회차만 허용했다. 실행 시점이 달랐고 동일한 커밋으로 재실험하지 않았다.
+[12월 15일 결정](https://github.com/toz-210/P_project/blob/f220fd926025fa806a63f67eb95f7d0e9a372a33/project_docs/decisions.md)과 [세 대상 최종 비교 승인 파일](../../final_reviewed_commits.json)을 적용한다. 승인은 대상별 비교 가능 범위이며, 실제 실행 SHA는 표 B-2와 실행 명세를 따른다. AFL은 MuJS 04·05만 `2ad51b2`이고 MuJS 01~03과 jq는 `4a91fb7`이다. HyLLfuzz는 MuJS `3e539c4`, jq `9c8e3e8`이다. Smart Fuzzer는 MuJS 01만 `f1f5e0a`이고 나머지는 `750b861`이다. calc 세 실행은 모두 `750b861`이며 사례 연구로 구분한다.
+
+[이전 승인 파일](../../final_commits.json)은 두 반복 대상의 인계 자료 재현용이다. 제출 코드 기준은 `main`의 PR #42 병합본 `31bc2de`다. 표 B-2는 격리 도입 전의 실험 기록이다. [격리 전후 생성 입력 비교](../../../project_docs/security_review.md#조치-확인)는 별도 검증이다.
 
 MuJS M5 01은 2,048바이트 상한 도입 전 실행이다. 남은 agent 입력의 최대 크기는 662바이트로 승인 기록과 일치한다. 상한 도입 후 MuJS 02~05에 폐기 352건, jq 5회에 792건, calc Smart 1회에 32건이 기록됐다. 01의 로그 부재는 미기록으로 뒀다. 01을 빼는 민감도 분석에서 Smart의 평균 비용은 1.4964달러, 분기 수는 3,574개다. 기준선 5회 대비 63.34% 절감, 110.25% 유지로 목표 판정은 같다. 공식 표는 01을 포함한다.
 
