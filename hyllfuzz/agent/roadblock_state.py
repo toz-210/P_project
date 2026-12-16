@@ -13,6 +13,10 @@ Outcomes of one call:
   - bad answer (no ```my_answer``` block or no usable input): counted, level + 1
   - input generated: pending until AFL imports it (solved: state reset) or the
     result timeout passes (unsolved: counted, level + 1)
+  - input generated, with the immediate verdict (globals.M2_IMMEDIATE_VERDICT and
+    a `verifier` on the attempt): the input is run at once; it flips the branch
+    (state reset) or not (counted, level + 1). Nothing waits for AFL, so the
+    solver can call again in the same round.
 
 The solver thread selects roadblocks and the tracker thread reports results,
 so every access holds `_lock`. Log records are written after releasing it.
@@ -132,13 +136,48 @@ class Attempt:
     """
     One LLM attempt on a roadblock at the roadblock's current level. The prompt
     code reports what happened through the on_* methods; `outcome` keeps the
-    last one ("slice_failed", "env_error", "bad_answer" or "generated").
+    last one ("slice_failed", "env_error", "bad_answer", "generated", or with
+    the immediate verdict "flipped" / "not_flipped").
     """
 
-    def __init__(self, cond_key: str):
+    def __init__(self, cond_key: str, verifier=None):
         self.cond_key = cond_key
         self.level = level_of(cond_key)
         self.outcome: Optional[str] = None
+        # immediate verdict: verifier(path of the saved input) -> True (flips
+        # the roadblock), False (does not) or None (could not run it)
+        self.verifier = verifier
+
+    def verify(self, input_path: str) -> Optional[bool]:
+        """
+        Run the verifier on the saved input; None if there is none or it failed
+        (the caller then waits for AFL's verdict, as without it).
+        """
+        if self.verifier is None or not globals.M2_IMMEDIATE_VERDICT:
+            return None
+        try:
+            return self.verifier(input_path)
+        except Exception as e:
+            logging.error(f"Immediate verdict failed for {self.cond_key}: {e}")
+            return None
+
+    def on_verified(self, seed_id: int, flipped: bool) -> None:
+        """
+        The immediate verdict on the input saved as `id:<seed_id>`.
+        """
+        self.outcome = "flipped" if flipped else "not_flipped"
+        record = None
+        with _lock:
+            state = _state(self.cond_key)
+            if flipped:
+                state.attempts = 0
+                state.level = 0
+                state.skipped = False
+            else:
+                record = _count_failure(self.cond_key)
+        logging.info(f"Immediate verdict on agent seed {seed_id} for {self.cond_key}: "
+                     f"{'flipped' if flipped else 'not flipped'} (level {self.level})")
+        _write(record)
 
     def on_slice_failed(self) -> None:
         # no LLM call was made: nothing is counted

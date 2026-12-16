@@ -1,0 +1,22 @@
+Ran 200 tests in 47.144s
+OK
+PASS: three pages, four viewport widths, fixture KPIs, run selection, missing/partial data, escaped metadata, manual and automatic refresh; m5 configuration separation, failed B5 status; no browser errors.
+loaded 1 1
+browser errors []
+loaded 33 33
+64.18% · n=5/5
+63.74% · n=5/5
+110.95% · n=5/5
+46.02% · n=5/5
+45.05% · n=5/5
+100.09% · n=5/5
+browser errors []
+runs 33 signatures {'calc': 1, 'jq': 1, 'mujs': 1}
+{'seeds': 83132, 'mismatched_sha256': 0, 'timeout': 0, 'rejected': 0, 'exit_nonzero': 54738}
+Enumeration OK 6
+Checked 33 rows 5118 out of order 121
+Cases with new edges, sum of within-case counts: 21 148
+Cases with new edges, sum of within-case counts: 40 907
+Cases with new edges, sum of within-case counts: 54 2722
+PASS | 33 runs, 9 groups, 6 exact tests, 60 offline pairs
+PASS | CSV, JSON, group statistics, publication figures and report

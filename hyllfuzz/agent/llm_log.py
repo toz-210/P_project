@@ -32,6 +32,10 @@ _agent_start_time: float = time.time()
 _fuzzer_start_time: Optional[float] = None
 # agent seed id -> (record, wall time the call ended, on_result callback or None)
 _pending: dict = {}
+# other seeds of the same call (method 5 queues several) -> the seed id in _pending
+_alias: dict = {}
+# seed id in _pending -> its other seeds
+_group: dict = {}
 
 
 def init(log_path: str, run_id: str, source_code_dir: Optional[str] = None,
@@ -45,6 +49,8 @@ def init(log_path: str, run_id: str, source_code_dir: Optional[str] = None,
         _agent_start_time = agent_start_time if agent_start_time is not None else time.time()
         _fuzzer_start_time = None
         _pending.clear()
+        _alias.clear()
+        _group.clear()
 
 
 def _start_time() -> float:
@@ -134,13 +140,29 @@ def write_record(record: dict) -> None:
 
 
 def add_pending(seed_id: int, record: dict, call_end_time: Optional[float] = None,
-                on_result: Optional[Callable[[str], None]] = None) -> None:
+                on_result: Optional[Callable[[str], None]] = None,
+                extra_seed_ids: tuple = ()) -> None:
     """
     Keep a call whose seed `id:<seed_id>` was saved until AFL's verdict is known.
+    `extra_seed_ids`: other seeds the same call saved; AFL importing any of
+    them settles the call, once.
     """
     with _lock:
         _pending[int(seed_id)] = (record, time.time() if call_end_time is None else call_end_time,
                                   on_result)
+        extra = [int(s) for s in extra_seed_ids]
+        if extra:
+            _group[int(seed_id)] = extra
+            for s in extra:
+                _alias[s] = int(seed_id)
+
+
+def _pop_pending(seed_id: int):
+    """Remove and return the pending entry of seed_id's call (lock held)."""
+    entry = _pending.pop(seed_id, None)
+    for s in _group.pop(seed_id, []):
+        _alias.pop(s, None)
+    return entry
 
 
 def _notify(callbacks: list) -> None:
@@ -164,7 +186,8 @@ def resolve_imported(seed_id: int, imported_at: Optional[float] = None,
     pending call was found.
     """
     with _lock:
-        entry = _pending.pop(int(seed_id), None)
+        seed_id = _alias.get(int(seed_id), int(seed_id))
+        entry = _pop_pending(seed_id)
         if entry is None:
             return False
         record, call_end_time, on_result = entry
@@ -186,7 +209,7 @@ def expire_pending(timeout_sec: float, now: Optional[float] = None) -> int:
     with _lock:
         expired = [sid for sid, (_, end, _) in _pending.items() if now - end > timeout_sec]
         for sid in sorted(expired):
-            record, _, on_result = _pending.pop(sid)
+            record, _, on_result = _pop_pending(sid)
             record["result"] = "unsolved"
             write_record(record)
             if on_result is not None:
@@ -206,4 +229,6 @@ def flush_pending() -> int:
             record["result"] = "unsolved"
             write_record(record)
         _pending.clear()
+        _alias.clear()
+        _group.clear()
         return count

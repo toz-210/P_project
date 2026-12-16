@@ -91,7 +91,7 @@ HyLLfuzz를 기준선으로, LLM 호출 비용(1순위)을 줄이고 분기 커�
 2. 최소 문맥으로 호출, 실패 시 문맥 확장, roadblock당 재시도 5회 상한, 상한 도달 시 skip
 3. 입력과 무관한 분기는 LLM 호출 전에 판별하여 후순위 처리(defer, 제외하지 않음). 판별은 시드의 바이트를 바꾼 변형을 실행해 분기 결과가 변하는지 본다(`project_docs/design_input_independent.md`).
 4. 근처의 막힌 부분을 한 번에 넘기기: 막힌 곳 근처에 막힌 곳이 더 있다는 관찰(Driller의 compartment)에 따라, roadblock을 물을 때 그 분기를 넘으면 이어서 나올 근처의 검사까지 보여 주고 함께 만족하게 해 호출 횟수를 줄인다. 이미 막힌 근처 roadblock을 묶는 것은 측정 후 선택(`project_docs/design_lookahead.md`)
-5. 입력 대신 입력 생성 프로그램 받기: LLM이 `generate(rng)`를 정의한 Python 프로그램을 쓰면 agent가 격리된 프로세스에서 여러 번 실행해 입력을 만들고, 분기를 뒤집는 입력을 골라 하나만 넣는다. 켜졌을 때만 답 형식 지시 두 문장을 바꾼다(`project_docs/design_generator.md`)
+5. 입력 대신 입력 생성 프로그램 받기: LLM이 `generate(rng)`를 정의한 Python 프로그램을 쓰면 agent가 격리된 프로세스에서 여러 번 실행해 입력을 만들고, 서로 다른 입력을 전부 넣는다(AFL이 새 커버리지 없는 것을 버림). 호출 1번의 성과가 큰 만큼 정체 중 호출 사이에 최소 간격(기본 30초)을 둔다. 켜졌을 때만 답 형식 지시 두 문장을 바꾼다(`project_docs/design_generator.md`)
 
 ## 지켜야 할 규칙
 - 원본 프롬프트의 내용은 변경하지 않는다. 변경이 필요하면 먼저 물어본다.

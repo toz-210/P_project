@@ -1,0 +1,770 @@
+{
+  "data_kind": "experimental_archive_unverified",
+  "commit_review": {
+    "jq": {
+      "approval": "toz-210, project_docs/decisions.md 2026-12-15, f220fd926025fa806a63f67eb95f7d0e9a372a33",
+      "commits": [
+        "4a91fb76c3bbe8c87eb940467fad534454ab3fd5",
+        "750b86174e163babc191083ae4861d0a8c878e9a",
+        "9c8e3e842819bb2501a9483cbc5be47177ade607"
+      ]
+    },
+    "mujs": {
+      "approval": "toz-210, project_docs/decisions.md 2026-12-15, f220fd926025fa806a63f67eb95f7d0e9a372a33",
+      "commits": [
+        "2ad51b252bce38cb0baecb649026c753cfeb04e0",
+        "3e539c495e72e915bbe5559a0f56cbcc098ec5bd",
+        "4a91fb76c3bbe8c87eb940467fad534454ab3fd5",
+        "750b86174e163babc191083ae4861d0a8c878e9a",
+        "f1f5e0a7708b907224e6152f300aab1f407164ad"
+      ]
+    },
+    "calc": {
+      "approval": "Explicit B6 final submission instruction, section 3 (calc case study only)",
+      "commits": [
+        "750b86174e163babc191083ae4861d0a8c878e9a",
+        "f1f5e0a7708b907224e6152f300aab1f407164ad"
+      ]
+    }
+  },
+  "duration_tolerance_sec": 2.0,
+  "policies": {
+    "final_study_filter": true,
+    "planned_repetitions": 5,
+    "alpha_two_sided": 0.05,
+    "minimum_repetitions_for_comparison": 2,
+    "exact_permutation_limit": 200000,
+    "time_mean": "Right-continuous previous value; common observed interval; fixed membership; no extrapolation.",
+    "cost_curve": "Estimated by call completion ts, not file order or actual billing time; terminal point uses final C1/P1.",
+    "interpretation": "Independent unpaired runs; descriptive targets; no multiplicity adjustment; p>0.05 is not equivalence."
+  },
+  "cohorts": {
+    "mujs": {
+      "id": "C1",
+      "comparison_status": "reviewed commits",
+      "scope": "repeated study",
+      "groups": {
+        "afl": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": 0.0,
+              "iqr": 0.0,
+              "n": 5,
+              "mean": 0.0,
+              "median": 0.0,
+              "sample_variance": 0.0,
+              "min": 0.0,
+              "max": 0.0
+            },
+            "P1_branches": {
+              "standard_deviation": 26.91653766738954,
+              "iqr": 30.0,
+              "n": 5,
+              "mean": 2595,
+              "median": 2610,
+              "sample_variance": 724.5,
+              "min": 2553,
+              "max": 2616
+            },
+            "total_tokens": {
+              "standard_deviation": 0.0,
+              "iqr": 0.0,
+              "n": 5,
+              "mean": 0,
+              "median": 0,
+              "sample_variance": 0,
+              "min": 0,
+              "max": 0
+            },
+            "C3_calls": {
+              "standard_deviation": 0.0,
+              "iqr": 0.0,
+              "n": 5,
+              "mean": 0,
+              "median": 0,
+              "sample_variance": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "branch_total": 6090,
+          "afl_comparison": null
+        },
+        "hyllfuzz": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": 1.0773457240575668,
+              "iqr": 1.2078820000000006,
+              "n": 5,
+              "mean": 4.08222186,
+              "median": 4.5028045,
+              "sample_variance": 1.160673809145123,
+              "min": 2.5900915,
+              "max": 5.3062473
+            },
+            "P1_branches": {
+              "standard_deviation": 180.6424645536038,
+              "iqr": 182.0,
+              "n": 5,
+              "mean": 3241.8,
+              "median": 3187,
+              "sample_variance": 32631.7,
+              "min": 3063,
+              "max": 3521
+            },
+            "total_tokens": {
+              "standard_deviation": 303698.09664566553,
+              "iqr": 348436.0,
+              "n": 5,
+              "mean": 1129573.2,
+              "median": 1243099,
+              "sample_variance": 92232533906.2,
+              "min": 706115,
+              "max": 1469530
+            },
+            "C3_calls": {
+              "standard_deviation": 77.4454646832208,
+              "iqr": 93.0,
+              "n": 5,
+              "mean": 301.6,
+              "median": 333,
+              "sample_variance": 5997.8,
+              "min": 197,
+              "max": 389
+            }
+          },
+          "branch_total": 6090,
+          "afl_comparison": {
+            "delta_branches": 646.8000000000002,
+            "E2": 158.44312783137175,
+            "basis": "Difference of mean covered branch counts, not a set difference",
+            "n_afl": 5,
+            "n": 5
+          }
+        },
+        "smart": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": 0.4748359385164523,
+              "iqr": 0.6067119999999999,
+              "n": 5,
+              "mean": 1.4621866,
+              "median": 1.32532,
+              "sample_variance": 0.22546916850680002,
+              "min": 0.964034,
+              "max": 2.133223
+            },
+            "P1_branches": {
+              "standard_deviation": 212.66805119716503,
+              "iqr": 315.0,
+              "n": 5,
+              "mean": 3596.8,
+              "median": 3688,
+              "sample_variance": 45227.7,
+              "min": 3319,
+              "max": 3810
+            },
+            "total_tokens": {
+              "standard_deviation": 119321.22527991406,
+              "iqr": 145477.0,
+              "n": 5,
+              "mean": 380911.6,
+              "median": 347263,
+              "sample_variance": 14237554802.3,
+              "min": 249170,
+              "max": 547882
+            },
+            "C3_calls": {
+              "standard_deviation": 31.848076865016512,
+              "iqr": 33.0,
+              "n": 5,
+              "mean": 98.4,
+              "median": 90,
+              "sample_variance": 1014.3,
+              "min": 66,
+              "max": 147
+            }
+          },
+          "branch_total": 6090,
+          "afl_comparison": {
+            "delta_branches": 1001.8000000000002,
+            "E2": 685.1382716816036,
+            "basis": "Difference of mean covered branch counts, not a set difference",
+            "n_afl": 5,
+            "n": 5
+          }
+        }
+      },
+      "comparison": {
+        "first": "smart[m5] / claude-sonnet-5-5",
+        "second": "hyllfuzz / claude-sonnet-5-5",
+        "goals": {
+          "C1_usd": {
+            "status": "met",
+            "n_smart": 5,
+            "n_hyllfuzz": 5,
+            "ratio": 0.3581840110963494,
+            "threshold": 0.7,
+            "reason": "Descriptive mean-ratio criterion; not an equivalence or noninferiority test.",
+            "incomplete_sample": false
+          },
+          "P1_branches": {
+            "status": "met",
+            "n_smart": 5,
+            "n_hyllfuzz": 5,
+            "ratio": 1.109507063976803,
+            "threshold": 0.95,
+            "reason": "Descriptive mean-ratio criterion; not an equivalence or noninferiority test.",
+            "incomplete_sample": false
+          }
+        },
+        "relative_means": {
+          "C1_usd": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 0.3581840110963494,
+            "reduction_percent": 64.18159889036505,
+            "retention_percent": 35.81840110963494
+          },
+          "normalized_C1_usd": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 0.362550703890479,
+            "reduction_percent": 63.744929610952106,
+            "retention_percent": 36.2550703890479
+          },
+          "total_tokens": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 0.33721727817196795,
+            "reduction_percent": 66.27827218280319,
+            "retention_percent": 33.72172781719679
+          },
+          "P1_branches": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 1.109507063976803,
+            "reduction_percent": -10.9507063976803,
+            "retention_percent": 110.95070639768029
+          }
+        },
+        "tests": {
+          "C1_usd": {
+            "n_first": 5,
+            "n_second": 5,
+            "u_first": 0.0,
+            "p_two_sided": 0.007936507936507936,
+            "a12": 0.0,
+            "method": "exact_label_permutation_absolute_U_distance",
+            "favors": "first",
+            "a12_direction": "P(first > second) + 0.5 * P(tie)",
+            "higher_is_better": false,
+            "permutations": 252,
+            "significant_at_005": true,
+            "incomplete_sample": false
+          },
+          "P1_branches": {
+            "n_first": 5,
+            "n_second": 5,
+            "u_first": 23.0,
+            "p_two_sided": 0.031746031746031744,
+            "a12": 0.92,
+            "method": "exact_label_permutation_absolute_U_distance",
+            "favors": "first",
+            "a12_direction": "P(first > second) + 0.5 * P(tie)",
+            "higher_is_better": true,
+            "permutations": 252,
+            "significant_at_005": true,
+            "incomplete_sample": false
+          }
+        }
+      }
+    },
+    "jq": {
+      "id": "C2",
+      "comparison_status": "reviewed commits",
+      "scope": "repeated study",
+      "groups": {
+        "afl": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": 0.0,
+              "iqr": 0.0,
+              "n": 5,
+              "mean": 0.0,
+              "median": 0.0,
+              "sample_variance": 0.0,
+              "min": 0.0,
+              "max": 0.0
+            },
+            "P1_branches": {
+              "standard_deviation": 3.2710854467592254,
+              "iqr": 4.0,
+              "n": 5,
+              "mean": 1744.2,
+              "median": 1743,
+              "sample_variance": 10.7,
+              "min": 1740,
+              "max": 1748
+            },
+            "total_tokens": {
+              "standard_deviation": 0.0,
+              "iqr": 0.0,
+              "n": 5,
+              "mean": 0,
+              "median": 0,
+              "sample_variance": 0,
+              "min": 0,
+              "max": 0
+            },
+            "C3_calls": {
+              "standard_deviation": 0.0,
+              "iqr": 0.0,
+              "n": 5,
+              "mean": 0,
+              "median": 0,
+              "sample_variance": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "branch_total": 7934,
+          "afl_comparison": null
+        },
+        "hyllfuzz": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": 0.2619892760242735,
+              "iqr": 0.1913507000000001,
+              "n": 5,
+              "mean": 5.86761914,
+              "median": 5.9263035,
+              "sample_variance": 0.06863838075172297,
+              "min": 5.519038,
+              "max": 6.2266505
+            },
+            "P1_branches": {
+              "standard_deviation": 1.4832396974191326,
+              "iqr": 1.0,
+              "n": 5,
+              "mean": 1753.8,
+              "median": 1754,
+              "sample_variance": 2.2,
+              "min": 1752,
+              "max": 1756
+            },
+            "total_tokens": {
+              "standard_deviation": 84527.4373798236,
+              "iqr": 69179.0,
+              "n": 5,
+              "mean": 1545961,
+              "median": 1558932,
+              "sample_variance": 7144887670,
+              "min": 1413654,
+              "max": 1635848
+            },
+            "C3_calls": {
+              "standard_deviation": 28.474550040343043,
+              "iqr": 24.0,
+              "n": 5,
+              "mean": 406.6,
+              "median": 395,
+              "sample_variance": 810.8,
+              "min": 376,
+              "max": 450
+            }
+          },
+          "branch_total": 7934,
+          "afl_comparison": {
+            "delta_branches": 9.599999999999909,
+            "E2": 1.6360980102740459,
+            "basis": "Difference of mean covered branch counts, not a set difference",
+            "n_afl": 5,
+            "n": 5
+          }
+        },
+        "smart": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": 0.11766470873683818,
+              "iqr": 0.056300499999999865,
+              "n": 5,
+              "mean": 3.16731,
+              "median": 3.1238225,
+              "sample_variance": 0.013844983682124962,
+              "min": 3.088649,
+              "max": 3.372835
+            },
+            "P1_branches": {
+              "standard_deviation": 0.8944271909999159,
+              "iqr": 0.0,
+              "n": 5,
+              "mean": 1755.4,
+              "median": 1755,
+              "sample_variance": 0.8,
+              "min": 1755,
+              "max": 1757
+            },
+            "total_tokens": {
+              "standard_deviation": 40463.19036235279,
+              "iqr": 29257.0,
+              "n": 5,
+              "mean": 757871.6,
+              "median": 746857,
+              "sample_variance": 1637269774.3,
+              "min": 728034,
+              "max": 826584
+            },
+            "C3_calls": {
+              "standard_deviation": 4.636809247747852,
+              "iqr": 7.0,
+              "n": 5,
+              "mean": 185,
+              "median": 185,
+              "sample_variance": 21.5,
+              "min": 180,
+              "max": 191
+            }
+          },
+          "branch_total": 7934,
+          "afl_comparison": {
+            "delta_branches": 11.200000000000045,
+            "E2": 3.5361237138139447,
+            "basis": "Difference of mean covered branch counts, not a set difference",
+            "n_afl": 5,
+            "n": 5
+          }
+        }
+      },
+      "comparison": {
+        "first": "smart[m5] / claude-sonnet-5-5",
+        "second": "hyllfuzz / claude-sonnet-5-5",
+        "goals": {
+          "C1_usd": {
+            "status": "met",
+            "n_smart": 5,
+            "n_hyllfuzz": 5,
+            "ratio": 0.5397947488459518,
+            "threshold": 0.7,
+            "reason": "Descriptive mean-ratio criterion; not an equivalence or noninferiority test.",
+            "incomplete_sample": false
+          },
+          "P1_branches": {
+            "status": "met",
+            "n_smart": 5,
+            "n_hyllfuzz": 5,
+            "ratio": 1.000912304709773,
+            "threshold": 0.95,
+            "reason": "Descriptive mean-ratio criterion; not an equivalence or noninferiority test.",
+            "incomplete_sample": false
+          }
+        },
+        "relative_means": {
+          "C1_usd": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 0.5397947488459518,
+            "reduction_percent": 46.02052511540482,
+            "retention_percent": 53.97947488459518
+          },
+          "normalized_C1_usd": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 0.5495329657440434,
+            "reduction_percent": 45.04670342559566,
+            "retention_percent": 54.95329657440434
+          },
+          "total_tokens": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 0.4902268556580664,
+            "reduction_percent": 50.97731443419335,
+            "retention_percent": 49.02268556580664
+          },
+          "P1_branches": {
+            "n_first": 5,
+            "n_baseline": 5,
+            "ratio": 1.0009123047097732,
+            "reduction_percent": -0.09123047097732151,
+            "retention_percent": 100.09123047097732
+          }
+        },
+        "tests": {
+          "C1_usd": {
+            "n_first": 5,
+            "n_second": 5,
+            "u_first": 0.0,
+            "p_two_sided": 0.007936507936507936,
+            "a12": 0.0,
+            "method": "exact_label_permutation_absolute_U_distance",
+            "favors": "first",
+            "a12_direction": "P(first > second) + 0.5 * P(tie)",
+            "higher_is_better": false,
+            "permutations": 252,
+            "significant_at_005": true,
+            "incomplete_sample": false
+          },
+          "P1_branches": {
+            "n_first": 5,
+            "n_second": 5,
+            "u_first": 21.0,
+            "p_two_sided": 0.03968253968253968,
+            "a12": 0.84,
+            "method": "exact_label_permutation_absolute_U_distance",
+            "favors": "first",
+            "a12_direction": "P(first > second) + 0.5 * P(tie)",
+            "higher_is_better": true,
+            "permutations": 252,
+            "significant_at_005": true,
+            "incomplete_sample": false
+          }
+        }
+      }
+    },
+    "calc": {
+      "id": "C3",
+      "comparison_status": "reviewed commits",
+      "scope": "case study",
+      "groups": {
+        "afl": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 0.0,
+              "median": 0.0,
+              "sample_variance": null,
+              "min": 0.0,
+              "max": 0.0
+            },
+            "P1_branches": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 5956,
+              "median": 5956,
+              "sample_variance": null,
+              "min": 5956,
+              "max": 5956
+            },
+            "total_tokens": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 0,
+              "median": 0,
+              "sample_variance": null,
+              "min": 0,
+              "max": 0
+            },
+            "C3_calls": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 0,
+              "median": 0,
+              "sample_variance": null,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "branch_total": 26794,
+          "afl_comparison": null
+        },
+        "hyllfuzz": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 1.132399,
+              "median": 1.132399,
+              "sample_variance": null,
+              "min": 1.132399,
+              "max": 1.132399
+            },
+            "P1_branches": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 6681,
+              "median": 6681,
+              "sample_variance": null,
+              "min": 6681,
+              "max": 6681
+            },
+            "total_tokens": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 298422,
+              "median": 298422,
+              "sample_variance": null,
+              "min": 298422,
+              "max": 298422
+            },
+            "C3_calls": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 86,
+              "median": 86,
+              "sample_variance": null,
+              "min": 86,
+              "max": 86
+            }
+          },
+          "branch_total": 26794,
+          "afl_comparison": {
+            "delta_branches": 725,
+            "E2": 640.2336985461839,
+            "basis": "Difference of mean covered branch counts, not a set difference",
+            "n_afl": 1,
+            "n": 1
+          }
+        },
+        "smart": {
+          "metrics": {
+            "C1_usd": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 1.1087085,
+              "median": 1.1087085,
+              "sample_variance": null,
+              "min": 1.1087085,
+              "max": 1.1087085
+            },
+            "P1_branches": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 6487,
+              "median": 6487,
+              "sample_variance": null,
+              "min": 6487,
+              "max": 6487
+            },
+            "total_tokens": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 268631,
+              "median": 268631,
+              "sample_variance": null,
+              "min": 268631,
+              "max": 268631
+            },
+            "C3_calls": {
+              "standard_deviation": null,
+              "iqr": null,
+              "n": 1,
+              "mean": 74,
+              "median": 74,
+              "sample_variance": null,
+              "min": 74,
+              "max": 74
+            }
+          },
+          "branch_total": 26794,
+          "afl_comparison": {
+            "delta_branches": 531,
+            "E2": 478.9356264518581,
+            "basis": "Difference of mean covered branch counts, not a set difference",
+            "n_afl": 1,
+            "n": 1
+          }
+        }
+      },
+      "comparison": {
+        "first": "smart[m5] / claude-sonnet-5-5",
+        "second": "hyllfuzz / claude-sonnet-5-5",
+        "goals": {
+          "C1_usd": {
+            "status": "undetermined",
+            "n_smart": 1,
+            "n_hyllfuzz": 1,
+            "ratio": null,
+            "threshold": 0.7,
+            "reason": "Fewer than two valid repetitions per group.",
+            "incomplete_sample": true
+          },
+          "P1_branches": {
+            "status": "undetermined",
+            "n_smart": 1,
+            "n_hyllfuzz": 1,
+            "ratio": null,
+            "threshold": 0.95,
+            "reason": "Fewer than two valid repetitions per group.",
+            "incomplete_sample": true
+          }
+        },
+        "relative_means": {
+          "C1_usd": {
+            "n_first": 1,
+            "n_baseline": 1,
+            "ratio": null,
+            "reduction_percent": null,
+            "retention_percent": null,
+            "reason": "Comparable groups with at least two valid runs each required."
+          },
+          "normalized_C1_usd": {
+            "n_first": 1,
+            "n_baseline": 1,
+            "ratio": null,
+            "reduction_percent": null,
+            "retention_percent": null,
+            "reason": "Comparable groups with at least two valid runs each required."
+          },
+          "total_tokens": {
+            "n_first": 1,
+            "n_baseline": 1,
+            "ratio": null,
+            "reduction_percent": null,
+            "retention_percent": null,
+            "reason": "Comparable groups with at least two valid runs each required."
+          },
+          "P1_branches": {
+            "n_first": 1,
+            "n_baseline": 1,
+            "ratio": null,
+            "reduction_percent": null,
+            "retention_percent": null,
+            "reason": "Comparable groups with at least two valid runs each required."
+          }
+        },
+        "tests": {
+          "C1_usd": {
+            "n_first": 1,
+            "n_second": 1,
+            "u_first": null,
+            "p_two_sided": null,
+            "a12": null,
+            "method": null,
+            "favors": null,
+            "a12_direction": "P(first > second) + 0.5 * P(tie)",
+            "higher_is_better": false,
+            "reason": "At least two valid repetitions per group are required.",
+            "significant_at_005": null,
+            "incomplete_sample": true
+          },
+          "P1_branches": {
+            "n_first": 1,
+            "n_second": 1,
+            "u_first": null,
+            "p_two_sided": null,
+            "a12": null,
+            "method": null,
+            "favors": null,
+            "a12_direction": "P(first > second) + 0.5 * P(tie)",
+            "higher_is_better": true,
+            "reason": "At least two valid repetitions per group are required.",
+            "significant_at_005": null,
+            "incomplete_sample": true
+          }
+        }
+      }
+    }
+  }
+}

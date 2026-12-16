@@ -49,9 +49,10 @@ def prepare_prompt(sliced_code_path: str, seed_path: str) -> str:
     )
 
 
-def save_input_to_agent_queue(input_content: bytes, solving_target: str) -> None:
+def save_input_to_agent_queue(input_content: bytes, solving_target: str):
     """
-    Save the input to the agent queue.
+    Save the input to the agent queue. Returns the file's path (None if the
+    input could not be written).
     """
     input_name = "id:" + \
         ("%d" % globals.current_agent_input_id).rjust(
@@ -77,6 +78,7 @@ def save_input_to_agent_queue(input_content: bytes, solving_target: str) -> None
             f.write(input_content_str)
 
     globals.incre_current_agent_input_id()
+    return input_path
 
 
 def save_llm_io(messages: list, response_text, meta: dict) -> None:
@@ -198,9 +200,19 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
         save_llm_io(messages, result.text, meta)
         answer = result.text.strip()
 
+        more_answers = []
         if answerer is not None:
-            # method 5: run the generator program and pick one of its inputs
-            answer = answerer.answer(answer)
+            # method 5: run the generator program; queue all of its inputs, or
+            # pick one (first version, and always with method 2's verdict)
+            if globals.GEN_QUEUE_ALL and attempt is None:
+                # size check right before queueing: oversize inputs are dropped
+                # whole and logged (generator.admit, MAX_GEN_INPUT_BYTES)
+                answers = [a for a in answerer.answer_all(answer)
+                           if generator.admit(a, cond_key, meta["call_id"])]
+                answer = answers[0] if answers else None
+                more_answers = answers[1:]
+            else:
+                answer = answerer.answer(answer, meta["call_id"])
             answerer.save_program(meta["call_id"])
             if answer is None:
                 record["result"] = "error"
@@ -238,16 +250,34 @@ def generate_input_to_cond(sliced_code_path: str, seed_path: str, solving_target
             continue
         # the seed is saved as id:<seed_id>; AFL names its import sync:agent,src:<seed_id>
         seed_id = globals.current_agent_input_id
-        save_input_to_agent_queue(answer, solving_target)
+        input_path = save_input_to_agent_queue(answer, solving_target)
+        # method 5 (queue all): the call's other inputs, as seeds of one group
+        extra_seed_ids = []
+        for more in more_answers:
+            more_id = globals.current_agent_input_id
+            if save_input_to_agent_queue(more, solving_target):
+                extra_seed_ids.append(more_id)
+        if extra_seed_ids:
+            globals.set_seed_group([seed_id] + extra_seed_ids)
+        # method 2's immediate verdict: run the saved input now (None: not used)
+        flipped = attempt.verify(input_path) if attempt is not None and input_path else None
         if globals.llm_io_dir:
             # lets tools match the saved call with AFL's import (sync:agent,src:<id>)
             meta["agent_seed_id"] = seed_id
+            if extra_seed_ids:
+                meta["agent_seed_ids"] = [seed_id] + extra_seed_ids
+            if flipped is not None:
+                meta["immediate_flipped"] = flipped
             save_llm_io(messages, result.text, meta)
         on_result = None
         if attempt is not None:
-            attempt.on_generated(seed_id)
-            on_result = (lambda res, sid=seed_id: attempt.on_result(sid, res))
-        llm_log.add_pending(seed_id, record, meta["end_time"], on_result=on_result)
+            if flipped is not None:
+                attempt.on_verified(seed_id, flipped)
+            else:
+                attempt.on_generated(seed_id)
+                on_result = (lambda res, sid=seed_id: attempt.on_result(sid, res))
+        llm_log.add_pending(seed_id, record, meta["end_time"], on_result=on_result,
+                            extra_seed_ids=extra_seed_ids)
         res_list.append(True)
 
     # return True if most of the prompting results is True

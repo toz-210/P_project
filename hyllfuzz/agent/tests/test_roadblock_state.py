@@ -55,7 +55,7 @@ class Base(unittest.TestCase):
             f.write(b"x")
         names = ("agent_seed_queue", "current_agent_input_id", "llm_io_dir", "agent_mode",
                  "context_escalation", "llm_rate_limit_cooldown_sec", "interesting_conds",
-                 "cond_status")
+                 "cond_status", "M2_IMMEDIATE_VERDICT")
         self.saved = {n: getattr(globals, n) for n in names}
         globals.agent_seed_queue = self.queue
         globals.current_agent_input_id = 0
@@ -63,6 +63,8 @@ class Base(unittest.TestCase):
         globals.agent_mode = "running"
         globals.context_escalation = True
         globals.llm_rate_limit_cooldown_sec = 60
+        # these tests are about waiting for AFL's verdict (test_immediate_verdict.py)
+        globals.M2_IMMEDIATE_VERDICT = False
         self.cond = os.path.join(self.src_dir, "parse.c") + ":42"
 
     def tearDown(self):
@@ -181,7 +183,7 @@ class SelectionTest(Base):
         self.assertEqual(globals.select_interesting_cond(globals.COND_SELECTION_ALGO.FAVOR), "a:1")
 
 
-class SolverTest(Base):
+class SolverBase(Base):
     """task.Cond_Solver with autobug, tracing and the LLM replaced."""
 
     def setUp(self):
@@ -224,6 +226,8 @@ class SolverTest(Base):
         finally:
             os.chdir(cwd)
 
+
+class SolverTest(SolverBase):
     def test_on_uses_level_options_and_keeps_the_condition_after_bad_answers(self):
         self.run_solver(NO_ANSWER)
         self.assertEqual(len(self.commands), 2)           # two seeds, as in the original

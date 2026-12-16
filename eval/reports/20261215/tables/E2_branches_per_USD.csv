@@ -1,0 +1,5 @@
+﻿target,group,cohort,duration_s,status,delta_branches,E2,basis,n_afl,n
+mujs,hyllfuzz,C2,14401.0,공식,652.0500000000002,159.72919218065238,"Difference of mean covered branch counts, not a set difference",4,5
+mujs,smart,C2,14401.0,공식,1007.0500000000002,688.7287846845268,"Difference of mean covered branch counts, not a set difference",4,5
+jq,hyllfuzz,C3,14401.0,잠정,9.599999999999909,1.6360980102740459,"Difference of mean covered branch counts, not a set difference",5,5
+jq,smart,C3,14401.0,잠정,11.466666666666697,3.6693075014085332,"Difference of mean covered branch counts, not a set difference",5,3

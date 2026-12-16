@@ -1,0 +1,32 @@
+﻿target,group,run,n,summary,seeds,paths_total,mismatched_sha256,timeout,rejected,exit_nonzero,covered,denominator,pct,duration_s,revision,args,version
+calc,afl,calc/afl/01,1,match,6117,6117,0,0,0,5387,5956,26794,22.228857207,14401,v2.16.0.0,stdin,gcovr 5.0
+calc,hyllfuzz,calc/hyllfuzz/01,1,match,6370,6370,0,0,0,5480,6681,26794,24.934686870,14401,v2.16.0.0,stdin,gcovr 5.0
+calc,smart,calc/smart/01,1,match,6210,6210,0,0,0,5181,6487,26794,24.210644174,14401,v2.16.0.0,stdin,gcovr 5.0
+jq,afl,jq/afl/01,1,match,976,976,0,0,0,727,1747,7934,22.019158054,14401,a8f27cc,. @@,gcovr 5.0
+jq,afl,jq/afl/02,1,match,998,998,0,0,0,688,1740,7934,21.930930174,14401,a8f27cc,. @@,gcovr 5.0
+jq,afl,jq/afl/03,1,match,900,900,0,0,0,611,1743,7934,21.968742123,14401,a8f27cc,. @@,gcovr 5.0
+jq,afl,jq/afl/04,1,match,882,882,0,0,0,593,1748,7934,22.031762037,14401,a8f27cc,. @@,gcovr 5.0
+jq,afl,jq/afl/05,1,match,994,994,0,0,0,687,1743,7934,21.968742123,14401,a8f27cc,. @@,gcovr 5.0
+jq,hyllfuzz,jq/hyllfuzz/01,1,match,964,964,0,0,0,668,1754,7934,22.107385934,14401,a8f27cc,. @@,gcovr 5.0
+jq,hyllfuzz,jq/hyllfuzz/02,1,match,987,987,0,0,0,678,1754,7934,22.107385934,14401,a8f27cc,. @@,gcovr 5.0
+jq,hyllfuzz,jq/hyllfuzz/03,1,match,887,887,0,0,0,573,1752,7934,22.082177968,14401,a8f27cc,. @@,gcovr 5.0
+jq,hyllfuzz,jq/hyllfuzz/04,1,match,975,975,0,0,0,674,1756,7934,22.132593900,14401,a8f27cc,. @@,gcovr 5.0
+jq,hyllfuzz,jq/hyllfuzz/05,1,match,962,962,0,0,0,670,1753,7934,22.094781951,14401,a8f27cc,. @@,gcovr 5.0
+jq,smart,jq/smart/m5_01,1,match,1038,1038,0,0,0,666,1755,7934,22.119989917,14401,a8f27cc,. @@,gcovr 5.0
+jq,smart,jq/smart/m5_02,1,match,1067,1067,0,0,0,749,1755,7934,22.119989917,14401,a8f27cc,. @@,gcovr 5.0
+jq,smart,jq/smart/m5_03,1,match,939,939,0,0,0,629,1757,7934,22.145197883,14401,a8f27cc,. @@,gcovr 5.0
+mujs,afl,mujs/afl/01,1,match,2707,2707,0,0,0,1799,2553,6090,41.921182266,14401,0df0707,@@,gcovr 5.0
+mujs,afl,mujs/afl/02,1,match,2663,2663,0,0,0,1865,2610,6090,42.857142857,14401,0df0707,@@,gcovr 5.0
+mujs,afl,mujs/afl/03,1,match,2565,2565,0,0,0,1749,2583,6090,42.413793103,14401,0df0707,@@,gcovr 5.0
+mujs,afl,mujs/afl/04,1,match,2684,2684,0,0,0,1688,2616,6090,42.955665025,14400,0df0707,@@,gcovr 5.0
+mujs,afl,mujs/afl/05,1,match,2672,2672,0,0,0,1832,2613,6090,42.906403941,14401,0df0707,@@,gcovr 5.0
+mujs,hyllfuzz,mujs/hyllfuzz/01,1,match,3328,3328,0,0,0,2063,3063,6090,50.295566502,14401,0df0707,@@,gcovr 5.0
+mujs,hyllfuzz,mujs/hyllfuzz/02,1,match,3407,3407,0,0,0,1937,3187,6090,52.331691297,14401,0df0707,@@,gcovr 5.0
+mujs,hyllfuzz,mujs/hyllfuzz/03,1,match,3542,3542,0,0,0,1903,3521,6090,57.816091954,14401,0df0707,@@,gcovr 5.0
+mujs,hyllfuzz,mujs/hyllfuzz/04,1,match,3795,3795,0,0,0,2098,3310,6090,54.351395731,14401,0df0707,@@,gcovr 5.0
+mujs,hyllfuzz,mujs/hyllfuzz/05,1,match,3294,3294,0,0,0,1990,3128,6090,51.362889984,14401,0df0707,@@,gcovr 5.0
+mujs,smart,mujs/smart/m5_01,1,match,3814,3814,0,0,0,2007,3688,6090,60.558292282,14401,0df0707,@@,gcovr 5.0
+mujs,smart,mujs/smart/m5_02,1,match,3811,3811,0,0,0,1827,3741,6090,61.428571429,14401,0df0707,@@,gcovr 5.0
+mujs,smart,mujs/smart/m5_03,1,match,3798,3798,0,0,0,2206,3426,6090,56.256157635,14401,0df0707,@@,gcovr 5.0
+mujs,smart,mujs/smart/m5_04,1,match,4042,4042,0,0,0,2020,3810,6090,62.561576355,14401,0df0707,@@,gcovr 5.0
+mujs,smart,mujs/smart/m5_05,1,match,3735,3735,0,0,0,1748,3319,6090,54.499178982,14401,0df0707,@@,gcovr 5.0

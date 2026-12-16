@@ -1,13 +1,36 @@
 # 설계: 방법 3, 입력과 무관한 분기를 LLM 호출 전에 판별해 미루기
 
-- 상태: **구현됨** (2026-12-03). 숫자(변형 8개 등)는 예비 실행 뒤 조정할 수 있습니다.
+- 상태: **구현됨** (2026-12-03). **2026-12-10에 판별 규칙을 바꿈**(무작위 변형 → AFL 큐의 다른 시드, 2절). 노트북 확인 전입니다. 숫자(시드 8개 등)는 확인 뒤 조정할 수 있습니다.
 - 관련: `AGENTS.md` 구현할 방법 3, `log_format.md`(`defer`/`input_independent`), `design_base_fuzzer.md`(AFL 2.57b라 CmpLog 기록은 쓸 수 없음), `design_context_escalation.md`(방법 2와 함께 쓰는 경우)
 
 ## 1. 목표
 
 입력을 어떻게 바꿔도 결과가 바뀌지 않는 분기(예: 환경 변수, 빌드 설정, 내부 상태에만 달린 분기)는 LLM이 입력을 만들어도 뒤집을 수 없습니다. 이런 분기에 쓰는 호출을 줄이는 것이 목표입니다. 판별이 틀릴 수 있으므로 **제외하지 않고 뒤로 미룹니다(defer)**.
 
-## 2. 판별 방법
+## 2. 판별 방법 (규칙 `queue`, 2026-12-10부터 기본)
+
+처음 규칙(2-2절)은 "무작위 변형으로 분기가 안 뒤집히면 무관"이었는데, roadblock은 원래 AFL의 변형으로 안 뒤집힌 분기라서 "뒤집기 어렵다"와 "입력과 무관하다"를 구분하지 못했습니다. MuJS에서 입력을 해석하는 `jsparse.c`의 roadblock을 거의 모두 미뤘습니다(`incidents.md` 5-7절). 그래서 질문을 "분기가 뒤집히는가"에서 **"입력이 그 조건의 실행에 영향을 주는가"**로 바꿉니다.
+
+LLM을 부르기 전에, 그 roadblock을 처음 고른 시드로 다음을 합니다(roadblock당 한 번).
+
+1. 시드를 AutoTrace 빌드로 실행하고, 기록에서 조건 줄의 **실행 횟수**와 **줄 묶음**(조건 줄 바로 뒤에 같은 함수에서 실행된 줄 3개, 빠른 확인의 지문과 같음)을 읽습니다. `get-branch`는 쓰지 않습니다.
+2. AFL 큐(`<out>/master/queue`)에서 내용이 시드와도, 서로와도 다른 시드를 무작위로 최대 8개(`PROBE_QUEUE_SEEDS`) 골라 같은 방법으로 실행합니다.
+3. 판정(`input_probe.judge_profiles`):
+
+| 경우 | 판정 | 처리 |
+|---|---|---|
+| 한 시드라도 실행 횟수나 줄 묶음이 다름(조건에 닿지 않아 횟수 0인 것 포함) | 입력과 관련 있음 | 그대로 LLM 호출. 이 시드가 나오면 나머지는 실행하지 않음 |
+| 실행된 시드가 2개 이상이고 모두 횟수와 줄 묶음이 시드와 같음 | **입력과 무관** | `defer` |
+| 시드가 조건에 닿지 않음, 시드가 비어 있음, 실행된 다른 시드가 2개 미만 | 판단 보류 | 그대로 LLM 호출(관련 있다고 봄) |
+
+- 근거: 시작 코드의 조건은 어떤 입력에서도 같은 횟수로 같은 길을 지나고, 입력을 해석하는 조건은 입력마다 횟수나 길이 달라집니다. 무작위 변형은 시드와 거의 같은 입력이라 이 차이가 드러나지 않지만, 큐의 시드는 AFL이 "새 경로"로 남긴 서로 다른 입력입니다.
+- 조건에 닿지 않은 시드를 "다름"으로 세는 이유: 입력에 따라 이 조건이 실행되는지가 바뀌면 입력과 무관하다고 볼 수 없습니다(처음 규칙과 반대).
+- 알려진 한계: 실행마다 한 번만 지나고 모든 시드가 같은 쪽으로 가는 입력 의존 조건(매직 값 검사 등)은 여전히 무관으로 보입니다. 미루기만 하고 제외하지 않으므로 다른 후보가 없으면 다시 선택됩니다. 보고서에 밝힙니다.
+- 실행 시작 직후처럼 큐가 작으면 판단 보류가 되고, roadblock당 한 번만 판별하므로 그 roadblock은 다시 판별하지 않고 계속 호출 대상이 됩니다(미루는 쪽으로는 틀리지 않음).
+- 비용은 실행 최대 9번과 기록 읽기뿐입니다(`get-branch` 0번).
+- `PROBE_RULE=mutants`로 처음 규칙을 쓸 수 있습니다(비교용).
+
+## 2-2. 처음 규칙 (규칙 `mutants`, 2026-12-03 ~ 12-10, 비교용)
 
 LLM을 부르기 전에, 그 roadblock을 처음 고른 시드로 다음을 합니다(roadblock당 한 번).
 
@@ -37,11 +60,14 @@ LLM을 부르기 전에, 그 roadblock을 처음 고른 시드로 다음을 합�
 |---|---|
 | `agent/input_probe.py`(새 파일) | 후보 입력 실행(`run_input`), 판정(`judge`), roadblock별 결과, `defer` 기록. 방법 1(사전 단계)도 `run_input`을 씀 |
 | `agent/task.py` | `select_cond`가 미룬 roadblock을 뒤로 보냄, 두 루프(원본, 방법 2) 모두 첫 호출 전에 판별 |
-| `agent/globals.py` | `input_independence_check`(`SMART_METHODS`에 `m3`), `PROBE_MUTANTS` = 8, `PROBE_MAX_BYTES` = 8, `PROBE_MIN_REACHED` = 2, `PROBE_EXEC_TIMEOUT_SEC` = 10 |
+| `agent/globals.py` | `input_independence_check`(`SMART_METHODS`에 `m3`), `PROBE_RULE` = `queue`(환경 변수로 `mutants`), `PROBE_QUEUE_SEEDS` = 8, `PROBE_MAX_SEED_BYTES` = 1MiB, `PROBE_MUTANTS` = 8, `PROBE_MAX_BYTES` = 8, `PROBE_MIN_REACHED` = 2, `PROBE_EXEC_TIMEOUT_SEC` = 10 |
 
 - 프로그램은 agent의 작업 폴더에서 실행합니다(원본 `utils.dump_execution_trace`와 같음). `autobug get-branch`는 작업 폴더에 `BRANCH.dump`를 쓰는데, 시드 추적 스레드도 같은 파일을 쓰므로 임시 폴더에서 따로 돌립니다. 그래서 경로를 절대 경로로 바꾸고, 조건 키는 정규화해서 비교합니다.
 - 꺼져 있으면 실행도, 기록도, 선택 변화도 없습니다(테스트 `test_off_runs_no_probe`).
 - 로그 형식은 바뀌지 않습니다(`defer`와 `input_independent`는 이미 정의됨).
+- 2026-12-08부터 변형의 분기 확인은 빠른 분기 확인(`input_probe.Prober`)을 거칩니다. 시드와 같은 줄을 탄 변형은 `get-branch` 없이 시드와 같은 분기로 보고, 달라진 변형만 `get-branch`로 확정합니다. 판정 규칙은 그대로입니다(`code_guide.md` 5절, `incidents.md` 5-4절).
+- 2026-12-10: 규칙 `queue`(2절). `input_probe.condition_profiles`가 기록 한 번 읽기로 여러 조건의 실행 횟수와 줄 묶음을 냄(빠른 확인의 `successor_signatures`도 이것을 씀), `queue_seeds`, `judge_profiles`, `check`가 `PROBE_RULE`에 따라 나뉨. 테스트 `test_queue_rule.py`. 확인은 `tools/probe_control.py --queue`(파일별 판정, 처음 규칙과의 비교, 같은 시드 두 번 실행의 차이).
+- 2026-12-09: "같은 줄"의 기준을 부분집합에서 완전히 같음으로 바꾸고, `get-branch`에는 목표 조건의 파일 줄만 남긴 기록을 넘깁니다(`incidents.md` 5-5절). 노트북 확인(`incidents.md` 5-6절): 줄인 기록의 결과가 전체 기록과 3,181 / 3,181 일치, 빠른 확인과 정밀 경로가 64 / 64 일치, 후보 1개 평균 2.13초. 12/9 이전 판정은 근거로 쓰지 않습니다.
 
 ## 5. 평가에서 볼 것
 

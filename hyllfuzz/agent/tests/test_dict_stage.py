@@ -119,8 +119,10 @@ class Base(unittest.TestCase):
         llm_log.init(self.log_path, run_id="t", source_code_dir=self.src_dir)
         names = ("dictionary_stage", "input_independence_check", "context_escalation",
                  "interesting_conds", "cond_status", "fuzzer_seed_queue", "agent_solver_stats",
-                 "agent_seed_queue", "current_agent_input_id", "agent_mode", "llm_io_dir")
+                 "agent_seed_queue", "current_agent_input_id", "agent_mode", "llm_io_dir",
+                 "TRIM_TRACE")
         self.saved = {n: getattr(globals, n) for n in names}
+        globals.TRIM_TRACE = False   # the fake trace is the input, not AutoTrace lines
         globals.dictionary_stage = True
         globals.input_independence_check = False
         globals.context_escalation = False

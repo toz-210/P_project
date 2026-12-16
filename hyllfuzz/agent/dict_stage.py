@@ -220,17 +220,23 @@ def candidates(seed: bytes, constants: list, limit: Optional[int] = None) -> lis
 # ---------------------------------------------------------------- the stage
 
 def find_flip(cond_key: str, seed: bytes, slice_text: str, covered: set,
-              analyzer: str, source_code_dir: str, subject: str, args) -> tuple:
+              analyzer: str, source_code_dir: str, subject: str, args,
+              prober: Optional[input_probe.Prober] = None) -> tuple:
     """
     Returns (candidate or None, number of candidates run). A candidate flips
     the roadblock if it takes a branch of `cond_key` outside `covered`.
     """
-    key = input_probe.norm_key(cond_key)
+    cands = candidates(seed, extract_constants(slice_text))
+    if not cands:
+        return None, 0
+    prober = prober or input_probe.Prober(analyzer, source_code_dir, subject, args, cond_key)
+    # The seed reaches the condition and its branches are among `covered`, so a
+    # candidate that the fast check finds on the seed's path flips nothing new.
+    prober.set_seed(seed, seed_taken=frozenset(covered))
     tried = 0
-    for cand in candidates(seed, extract_constants(slice_text)):
+    for cand in cands:
         tried += 1
-        taken = input_probe.run_input(analyzer, source_code_dir, subject, args, cand)
-        branches = taken.get(key) if taken else None
+        branches = prober.taken(cand)
         if branches and set(branches) - set(covered):
             return cand, tried
     return None, tried
@@ -254,11 +260,13 @@ def run_stage(cond_key: str, seed_path: str, slice_text: str, covered: set,
     except OSError:
         seed = b""
     start = time.time()
+    prober = input_probe.Prober(analyzer, source_code_dir, subject, args, cond_key)
     found, tried = find_flip(cond_key, seed, slice_text, covered, analyzer,
-                             source_code_dir, subject, args)
+                             source_code_dir, subject, args, prober=prober)
     roadblock = llm_log.roadblock_from_cond_key(cond_key)
     logging.info(f"Dictionary stage for {cond_key}: {tried} candidates in "
-                 f"{time.time() - start:.1f} s, {'flipped' if found else 'no flip'}")
+                 f"{time.time() - start:.1f} s, {'flipped' if found else 'no flip'} "
+                 f"({prober.summary()})")
     record = llm_log.make_record(roadblock, "dict", "stalled")
     if found is None:
         record["result"] = "unsolved"
