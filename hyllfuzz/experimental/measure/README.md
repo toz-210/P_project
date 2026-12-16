@@ -8,21 +8,20 @@
 
 ## 1. 정확한 성공 / 우연한 성공 (`llm_input_outcome.py` 래퍼)
 
-- `run_outcome_mujs.sh` — MuJS 기준선·`smart` 각 3회에 `hyllfuzz/agent/tools/llm_input_outcome.py`를 돌려 TSV를 씀.
-- `outcome_full.sh` — MuJS·jq 5회씩으로 확장한 판(jq는 완료되지 않아 TSV 없음).
+- `run_outcome_mujs.sh` — MuJS 기준선·`smart` 각 3회에 `hyllfuzz/agent/tools/llm_input_outcome.py`를 돌려 TSV를 씀(초기 부분 측정).
+- `outcome_full.sh` — MuJS·jq 기준선·`smart` 5회씩으로 확장한 판. 최종 수치는 `agent_seed_ids` 버그 수정(커밋 `e79cf3a`) 후 전체를 다시 돌린 `outcome_fixed/` 기준입니다.
 - `agg_outcome.py` — TSV의 `group` 열(exact / incidental / failed)을 비교군별로 합산.
   - 실행: `python3 agg_outcome.py <TSV_DIR>` (기본 `fuzzer_data/measure/outcome`).
   - 분류 뜻: **exact** = 시드 파일 이름의 조건 분기를 실제로 뒤집음, **incidental** = 그 분기는 아니지만 AFL이 `+cov`로 반입, **failed** = 둘 다 아님.
 
-**MuJS 결과(3회 합산):**
+**결과(정본):** 비교군별 전체 집계(MuJS·jq 각 기준선 5회 + `smart` 5회)와 분류별
+수치·해석은 `project_docs/incidents.md` 5-12절의 표를 정본으로 합니다. 값이 어긋나지
+않도록 여기서 숫자를 중복 기재하지 않습니다.
 
-| 비교군 | 입력 | exact | incidental | failed |
-|---|---:|---:|---:|---:|
-| 기준선(hyllfuzz) | 878 | 259 (29.5%) | 59 (6.7%) | 560 (63.8%) |
-| `smart`(방법 5) | 306 | 84 (27.5%) | 10 (3.3%) | 212 (69.3%) |
-
-→ 정확률이 거의 같고(방법 5가 목표 분기를 뚫는 능력은 기준선과 동급), 우연한
-성공은 `smart`가 더 적음. jq는 미측정. 자세한 맥락은 `project_docs/incidents.md` 5-12절.
+- 요지: MuJS는 `smart`와 기준선의 정확률이 비슷하고(방법 5가 목표 분기를 뚫는
+  능력은 기준선과 동급) 우연한 성공은 `smart`가 더 적음. jq는 둘 다 정확률 ~1%.
+- 과거 `run_outcome_mujs.sh`(MuJS 3회)의 부분값(기준선 878·`smart` 306 등)은
+  `agent_seed_ids` 버그 수정 전 데이터라 쓰지 않습니다.
 
 ## 2. ASan 재실행 (`asan_run.sh` → `asan_replay.py`)
 
